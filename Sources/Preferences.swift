@@ -1,6 +1,22 @@
 import AppKit
 import SwiftUI
 
+enum PreferencesMigration {
+    static func migrateLegacyBundle(defaults: UserDefaults = .standard) {
+        let migrationKey = "didMigrateLegacyBundlePreferences"
+        guard !defaults.bool(forKey: migrationKey) else { return }
+        let legacy = defaults.persistentDomain(forName: "com.workbuddy.appnotes") ?? [:]
+        let keys = [
+            "appearance", "language", "hudEnabled", "didOpenManagerOnce",
+            "clipboardImport.changeCount", "NSWindow Frame AppNotes.manager"
+        ]
+        for key in keys where defaults.object(forKey: key) == nil {
+            if let value = legacy[key] { defaults.set(value, forKey: key) }
+        }
+        defaults.set(true, forKey: migrationKey)
+    }
+}
+
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
 

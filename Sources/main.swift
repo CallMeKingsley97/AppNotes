@@ -587,6 +587,8 @@ final class FloatingPanel: NSPanel {
 
 // main.swift starts on the process main thread; AppKit owns this run loop.
 MainActor.assumeIsolated {
+    // Migrate before AppDelegate initializes AppPreferences.shared or clipboard state.
+    PreferencesMigration.migrateLegacyBundle()
     let delegate = AppDelegate()
     let application = NSApplication.shared
     application.delegate = delegate

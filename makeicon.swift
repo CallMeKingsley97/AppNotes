@@ -23,6 +23,10 @@ func roundedRect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat
     )
 }
 
+func ellipse(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> NSBezierPath {
+    NSBezierPath(ovalIn: NSRect(origin: point(x, y + height), size: NSSize(width: width, height: height)))
+}
+
 func gradient(_ colors: [NSColor], from start: NSPoint, to end: NSPoint) {
     // 所有色标均由 sRGB 颜色组成，且至少有两个色标。
     guard let gradient = NSGradient(colors: colors) else {
@@ -38,10 +42,41 @@ func clipped(to path: NSBezierPath, draw: () -> Void) {
     draw()
 }
 
-func outline(of path: NSBezierPath, width: CGFloat) -> NSBezierPath {
-    NSBezierPath(cgPath: path.cgPath.copy(
-        strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1
-    ))
+func shadowed(blur: CGFloat, offset: NSSize, opacity: CGFloat, draw: () -> Void) {
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    let shadow = NSShadow()
+    shadow.shadowColor = color(0x57321F, alpha: opacity)
+    shadow.shadowBlurRadius = blur
+    shadow.shadowOffset = offset
+    shadow.set()
+    draw()
+}
+
+func rotated(_ degrees: CGFloat, around center: NSPoint, draw: () -> Void) {
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    let transform = NSAffineTransform()
+    transform.translateX(by: center.x, yBy: center.y)
+    transform.rotate(byDegrees: degrees)
+    transform.translateX(by: -center.x, yBy: -center.y)
+    transform.concat()
+    draw()
+}
+
+func mirrored(_ path: NSBezierPath) -> NSBezierPath {
+    let transform = NSAffineTransform()
+    transform.translateX(by: CGFloat(canvasSize), yBy: 0)
+    transform.scaleX(by: -1, yBy: 1)
+    let result = NSBezierPath(cgPath: path.cgPath)
+    result.transform(using: transform as AffineTransform)
+    return result
+}
+
+func filled(_ path: NSBezierPath, colors: [UInt32], from start: NSPoint, to end: NSPoint) {
+    clipped(to: path) {
+        gradient(colors.map { color($0) }, from: start, to: end)
+    }
 }
 
 func tileOutline() -> NSBezierPath {
@@ -59,89 +94,158 @@ func tileOutline() -> NSBezierPath {
     return path
 }
 
-func noteOutline(offsetX x: CGFloat, offsetY y: CGFloat) -> NSBezierPath {
-    let path = NSBezierPath()
-    path.move(to: point(x + 50, y))
-    path.appendArc(from: point(x + 263, y), to: point(x + 386, y + 123), radius: 17)
-    path.appendArc(from: point(x + 386, y + 123), to: point(x + 386, y + 466), radius: 17)
-    path.appendArc(from: point(x + 386, y + 466), to: point(x, y + 466), radius: 50)
-    path.appendArc(from: point(x, y + 466), to: point(x, y), radius: 50)
-    path.appendArc(from: point(x, y), to: point(x + 263, y), radius: 50)
-    path.close()
-    return path
+func drawHornsAndEars() {
+    let horn = NSBezierPath()
+    horn.move(to: point(363, 365))
+    horn.curve(to: point(280, 316), controlPoint1: point(320, 370), controlPoint2: point(290, 346))
+    horn.curve(to: point(252, 222), controlPoint1: point(257, 284), controlPoint2: point(246, 247))
+    horn.curve(to: point(267, 216), controlPoint1: point(253, 211), controlPoint2: point(261, 208))
+    horn.curve(to: point(310, 273), controlPoint1: point(281, 241), controlPoint2: point(289, 260))
+    horn.curve(to: point(372, 297), controlPoint1: point(329, 284), controlPoint2: point(350, 288))
+    horn.close()
+
+    let ear = NSBezierPath()
+    ear.move(to: point(359, 399))
+    ear.curve(to: point(206, 364), controlPoint1: point(319, 349), controlPoint2: point(250, 349))
+    ear.curve(to: point(193, 385), controlPoint1: point(190, 368), controlPoint2: point(186, 376))
+    ear.curve(to: point(276, 475), controlPoint1: point(205, 430), controlPoint2: point(232, 469))
+    ear.curve(to: point(361, 446), controlPoint1: point(315, 482), controlPoint2: point(342, 468))
+    ear.close()
+
+    let innerEar = NSBezierPath()
+    innerEar.move(to: point(326, 409))
+    innerEar.curve(to: point(225, 387), controlPoint1: point(293, 383), controlPoint2: point(252, 380))
+    innerEar.curve(to: point(282, 449), controlPoint1: point(238, 421), controlPoint2: point(257, 446))
+    innerEar.curve(to: point(326, 409), controlPoint1: point(303, 451), controlPoint2: point(319, 430))
+    innerEar.close()
+
+    for path in [horn, mirrored(horn)] {
+        shadowed(blur: 14, offset: NSSize(width: 0, height: -8), opacity: 0.16) {
+            color(0xB99A6B).setFill()
+            path.fill()
+        }
+        filled(path, colors: [0xFFF9DD, 0xF0D5A3, 0xC49C64], from: point(512, 217), to: point(512, 370))
+    }
+    for path in [ear, mirrored(ear)] {
+        shadowed(blur: 14, offset: NSSize(width: 0, height: -9), opacity: 0.18) {
+            color(0x49372F).setFill()
+            path.fill()
+        }
+        filled(path, colors: [0x6A5143, 0x3C302B], from: point(512, 355), to: point(512, 478))
+    }
+    for path in [innerEar, mirrored(innerEar)] {
+        filled(path, colors: [0xE6AD97, 0xBF806B], from: point(512, 383), to: point(512, 450))
+    }
+}
+
+func faceOutline() -> NSBezierPath {
+    let face = NSBezierPath()
+    face.move(to: point(512, 292))
+    face.curve(to: point(689, 395), controlPoint1: point(616, 281), controlPoint2: point(676, 320))
+    face.curve(to: point(691, 541), controlPoint1: point(711, 437), controlPoint2: point(704, 494))
+    face.curve(to: point(653, 704), controlPoint1: point(680, 613), controlPoint2: point(681, 666))
+    face.curve(to: point(512, 779), controlPoint1: point(626, 750), controlPoint2: point(569, 779))
+    face.curve(to: point(371, 704), controlPoint1: point(455, 779), controlPoint2: point(398, 750))
+    face.curve(to: point(333, 541), controlPoint1: point(343, 666), controlPoint2: point(344, 613))
+    face.curve(to: point(335, 395), controlPoint1: point(320, 494), controlPoint2: point(313, 437))
+    face.curve(to: point(512, 292), controlPoint1: point(348, 320), controlPoint2: point(408, 281))
+    face.close()
+    return face
+}
+
+func drawFace() {
+    let face = faceOutline()
+    shadowed(blur: 29, offset: NSSize(width: 0, height: -18), opacity: 0.23) {
+        color(0xD3B991).setFill()
+        face.fill()
+    }
+    filled(face, colors: [0xFFFDF1, 0xF7EFDC, 0xDFCFB3], from: point(410, 300), to: point(670, 765))
+
+    // 非对称奶牛花纹：一块包住左眼，另一块轻轻掠过右额。
+    let patch = NSBezierPath()
+    patch.move(to: point(329, 331))
+    patch.curve(to: point(449, 320), controlPoint1: point(374, 298), controlPoint2: point(416, 300))
+    patch.curve(to: point(475, 411), controlPoint1: point(486, 347), controlPoint2: point(491, 384))
+    patch.curve(to: point(478, 493), controlPoint1: point(459, 448), controlPoint2: point(491, 460))
+    patch.curve(to: point(397, 561), controlPoint1: point(467, 536), controlPoint2: point(439, 566))
+    patch.curve(to: point(320, 517), controlPoint1: point(357, 562), controlPoint2: point(331, 547))
+    patch.close()
+    let temple = NSBezierPath()
+    temple.move(to: point(603, 300))
+    temple.curve(to: point(606, 381), controlPoint1: point(572, 326), controlPoint2: point(576, 360))
+    temple.curve(to: point(706, 441), controlPoint1: point(638, 404), controlPoint2: point(683, 392))
+    temple.line(to: point(733, 320))
+    temple.close()
+    clipped(to: face) {
+        for path in [patch, temple] {
+            filled(path, colors: [0x645044, 0x3F332E], from: point(360, 304), to: point(480, 557))
+        }
+    }
+
+    // 一撮有弧度的额发，让正面轮廓带一点性格。
+    let tuft = NSBezierPath()
+    tuft.move(to: point(439, 326))
+    tuft.curve(to: point(484, 280), controlPoint1: point(446, 301), controlPoint2: point(458, 282))
+    tuft.curve(to: point(513, 288), controlPoint1: point(495, 278), controlPoint2: point(505, 282))
+    tuft.curve(to: point(554, 272), controlPoint1: point(527, 278), controlPoint2: point(542, 273))
+    tuft.curve(to: point(532, 321), controlPoint1: point(553, 294), controlPoint2: point(546, 310))
+    tuft.curve(to: point(487, 342), controlPoint1: point(521, 336), controlPoint2: point(504, 341))
+    tuft.close()
+    filled(tuft, colors: [0xFFFDF0, 0xE6D7BD], from: point(481, 280), to: point(511, 344))
+}
+
+func drawEyesAndMuzzle() {
+    for x: CGFloat in [409, 574] {
+        let eye = ellipse(x, 462, 44, 58)
+        color(0x261F1C).setFill()
+        if x < 500 {
+            // 左眼位于深色斑块中，留出一圈奶油色眼白。
+            color(0xFFF5E2).setFill()
+            ellipse(x - 8, 454, 60, 74).fill()
+            color(0x261F1C).setFill()
+        }
+        eye.fill()
+        color(0xFFFFFF, alpha: 0.96).setFill()
+        ellipse(x + 8, 470, 13, 15).fill()
+    }
+
+    let muzzle = roundedRect(337, 570, 350, 198, radius: 94)
+    shadowed(blur: 15, offset: NSSize(width: 0, height: -9), opacity: 0.16) {
+        color(0xC58270).setFill()
+        muzzle.fill()
+    }
+    filled(muzzle, colors: [0xF6C7B5, 0xECA894, 0xD88D79], from: point(421, 570), to: point(593, 768))
+
+    for (x, angle): (CGFloat, CGFloat) in [(413, -16), (568, 16)] {
+        rotated(angle, around: point(x + 21, 637)) {
+            filled(ellipse(x, 613, 42, 48), colors: [0x815047, 0x9E6559],
+                   from: point(x, 613), to: point(x, 661))
+        }
+    }
+    let smile = NSBezierPath()
+    smile.move(to: point(471, 706))
+    smile.curve(to: point(553, 706), controlPoint1: point(492, 724), controlPoint2: point(532, 724))
+    smile.lineWidth = 7
+    smile.lineCapStyle = .round
+    color(0xAA6D5F, alpha: 0.8).setStroke()
+    smile.stroke()
 }
 
 func drawIcon() {
     let tile = tileOutline()
+    shadowed(blur: 15, offset: NSSize(width: 0, height: -9), opacity: 0.16) {
+        color(0xDB9B51).setFill()
+        tile.fill()
+    }
+    filled(tile, colors: [0xFFE6B1, 0xF4C57F, 0xEBA85F], from: point(300, 100), to: point(730, 924))
     clipped(to: tile) {
-        gradient([color(0x293545), color(0x161E2C), color(0x0B111C)],
-                 from: point(242, 109), to: point(739, 907))
-
-        let glowCenter = point(451, 363)
-        NSGradient(starting: color(0x408CDD, alpha: 0.34), ending: color(0x408CDD, alpha: 0))?
-            .draw(fromCenter: glowCenter, radius: 0, toCenter: glowCenter, radius: 550, options: [])
-
-        // 低对比度点阵只在大尺寸下可见。
-        color(0xA3CCF4, alpha: 0.14).setFill()
-        for row in 0..<13 {
-            for column in 0..<13 {
-                let origin = point(210 + CGFloat(column) * 50, 214 + CGFloat(row) * 50)
-                NSBezierPath(ovalIn: NSRect(origin: origin, size: NSSize(width: 4, height: 4))).fill()
-            }
-        }
-
-        clipped(to: outline(of: tile, width: 8)) {
-            gradient([color(0xC3DBF5, alpha: 0.59), color(0x7199C5, alpha: 0.26), color(0x426087, alpha: 0.35)],
-                     from: point(512, 100), to: point(512, 924))
-        }
+        color(0xFFF5DB, alpha: 0.65).setStroke()
+        tile.lineWidth = 4
+        tile.stroke()
     }
-
-    // 叠放的第二张卡片，用稍暗的蓝色区分深度。
-    let rear = noteOutline(offsetX: 352, offsetY: 315)
-    clipped(to: rear) {
-        gradient([color(0x2B4F70), color(0x18283B)], from: point(379, 340), to: point(719, 789))
-    }
-    color(0x5C96BE).setStroke()
-    rear.lineWidth = 10
-    rear.stroke()
-
-    let front = noteOutline(offsetX: 282, offsetY: 240)
-    NSGraphicsContext.saveGraphicsState()
-    let shadow = NSShadow()
-    shadow.shadowColor = color(0x060C17, alpha: 0.8)
-    shadow.shadowBlurRadius = 29
-    shadow.shadowOffset = NSSize(width: 0, height: -17)
-    shadow.set()
-    color(0x182A40).setFill()
-    front.fill()
-    NSGraphicsContext.restoreGraphicsState()
-
-    clipped(to: front) {
-        gradient([color(0x365E80), color(0x233D59), color(0x12253C)],
-                 from: point(302, 240), to: point(646, 744))
-
-        let fold = NSBezierPath()
-        fold.move(to: point(539, 229))
-        fold.line(to: point(678, 368))
-        fold.appendArc(from: point(539, 368), to: point(539, 229), radius: 22)
-        fold.close()
-        clipped(to: fold) {
-            gradient([color(0x94E8FC), color(0x388FCE)], from: point(539, 246), to: point(650, 373))
-        }
-    }
-
-    clipped(to: outline(of: front, width: 14)) {
-        gradient([color(0xCEF6FF), color(0x7ED8F5), color(0x5F9FD2)],
-                 from: point(321, 240), to: point(642, 730))
-    }
-
-    color(0xD9F7FF).setFill()
-    roundedRect(348, 403, 128, 39, radius: 19.5).fill()
-    color(0x89B9DB).setFill()
-    roundedRect(348, 483, 252, 32, radius: 16).fill()
-    roundedRect(348, 560, 180, 32, radius: 16).fill()
-    color(0x82F0FC).setFill()
-    NSBezierPath(ovalIn: NSRect(origin: point(562, 596), size: NSSize(width: 40, height: 40))).fill()
+    drawHornsAndEars()
+    drawFace()
+    drawEyesAndMuzzle()
 }
 
 enum IconError: Error {

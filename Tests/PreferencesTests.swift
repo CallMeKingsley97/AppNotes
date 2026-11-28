@@ -4,14 +4,20 @@ import Foundation
 // Keep tests independent of the user's preferences and notes.
 private final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
+    var legacyValues: [String: Any] = [:]
+    override func object(forKey key: String) -> Any? { values[key] }
     override func string(forKey key: String) -> String? { values[key] as? String }
     override func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
+    override func persistentDomain(forName domainName: String) -> [String: Any]? {
+        domainName == "com.workbuddy.appnotes" ? legacyValues : nil
+    }
 }
 
 @main
 struct PreferencesTests {
     static func main() throws {
+        testLegacyBundleMigration()
         let bundle = Bundle(path: CommandLine.arguments[1])!
         let defaults = MemoryDefaults(suiteName: "AppNotes.InMemoryTests")!
         let preferences = AppPreferences(defaults: defaults, resourceBundle: bundle)
@@ -68,7 +74,43 @@ struct PreferencesTests {
             preferences.language = .chinese
             precondition(preferences.text(key) == zh, "Chinese lookup failed: \(key)")
         }
-        print("Passed: preferences, persistence round-trip, appearance mapping, language fallback, live language changes, and \(english.count) bilingual strings.")
+        print("Passed: legacy bundle migration, preferences, persistence round-trip, appearance mapping, language fallback, live language changes, and \(english.count) bilingual strings.")
+    }
+
+    private static func testLegacyBundleMigration() {
+        let defaults = MemoryDefaults(suiteName: "AppNotes.MigrationTests")!
+        defaults.legacyValues = [
+            "appearance": "dark", "language": "en", "hudEnabled": true,
+            "didOpenManagerOnce": true, "clipboardImport.changeCount": 42,
+            "NSWindow Frame AppNotes.manager": "100 100 1200 800 0 0 1920 1080 ",
+            "unrelated": "do not migrate"
+        ]
+        defaults.set("light", forKey: "appearance")
+        defaults.set(false, forKey: "hudEnabled")
+        defaults.set(0, forKey: "clipboardImport.changeCount")
+        PreferencesMigration.migrateLegacyBundle(defaults: defaults)
+        precondition(defaults.string(forKey: "appearance") == "light", "Keep new-domain settings")
+        precondition(defaults.string(forKey: "language") == "en", "Restore legacy language")
+        precondition(!defaults.bool(forKey: "hudEnabled"), "Preserve explicit false")
+        precondition(defaults.object(forKey: "clipboardImport.changeCount") as? Int == 0, "Preserve explicit zero")
+        precondition(defaults.bool(forKey: "didOpenManagerOnce"))
+        precondition(defaults.string(forKey: "NSWindow Frame AppNotes.manager") == "100 100 1200 800 0 0 1920 1080 ")
+        precondition(defaults.object(forKey: "unrelated") == nil, "Only migrate known app preferences")
+        defaults.set(nil, forKey: "language")
+        PreferencesMigration.migrateLegacyBundle(defaults: defaults)
+        precondition(defaults.object(forKey: "language") == nil, "Migration must run only once")
+
+        let fresh = MemoryDefaults(suiteName: "AppNotes.FreshMigrationTests")!
+        PreferencesMigration.migrateLegacyBundle(defaults: fresh)
+        let preferences = AppPreferences(defaults: fresh)
+        precondition(preferences.appearance == .system && preferences.language == .system && !preferences.hudEnabled)
+
+        let legacy = MemoryDefaults(suiteName: "AppNotes.LegacyMigrationTests")!
+        legacy.legacyValues = defaults.legacyValues
+        PreferencesMigration.migrateLegacyBundle(defaults: legacy)
+        let restored = AppPreferences(defaults: legacy)
+        precondition(restored.appearance == .dark && restored.language == .english && restored.hudEnabled)
+        precondition(legacy.object(forKey: "clipboardImport.changeCount") as? Int == 42)
     }
 
     private static func strings(in bundle: Bundle, language: String) throws -> [String: String] {

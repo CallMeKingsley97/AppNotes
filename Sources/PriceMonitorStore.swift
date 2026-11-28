@@ -447,7 +447,7 @@ final class PriceMonitorStore: ObservableObject {
         scheduler?.invalidate()
         scheduler = nil
         guard started, writable, state.automaticChecks, state.watches.contains(where: \.isEnabled) else { return }
-        let scheduler = NSBackgroundActivityScheduler(identifier: "com.workbuddy.appnotes.price-monitor")
+        let scheduler = NSBackgroundActivityScheduler(identifier: "cn.kingsley.appnotes.price-monitor")
         scheduler.interval = PriceRules.interval
         scheduler.tolerance = 900
         scheduler.repeats = true

@@ -1,0 +1,139 @@
+{
+  "version": "1.3",
+  "task_id": "APPICON-20261121-001",
+  "task_slug": "app-icon-cow-redesign",
+  "run_mode": "auto",
+  "runtime_mode": "ide",
+  "size_class": "small",
+  "current_stage": "SOLO",
+  "last_event": "workflow_completed",
+  "next_target": "main",
+  "last_error": null,
+  "workspace_root": "/Users/kingsley/Documents/code/swift/app-notes",
+  "artifacts_dir": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-icon-cow-redesign",
+  "created_at": "2026-11-21T00:40:00+08:00",
+  "updated_at": "2026-11-21T09:07:36+08:00",
+  "project_config": {
+    "name": "AppNotes",
+    "default_branch": "master",
+    "coding_standards": "Swift 5, macOS 15+, AppKit; preserve existing icon generation pipeline"
+  },
+  "stages": {
+    "SOLO": {
+      "status": "completed",
+      "executor": "solo-developer",
+      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-icon-cow-redesign/01-solo/solo-report.md",
+      "artifact_http": null,
+      "review_result": "self_review_passed",
+      "review_comment": "SOLO 自查；牛头各尺寸和 Finder 显示已核对，无独立角色审查。",
+      "retry_count": 0,
+      "started_at": "2026-11-21T00:40:00+08:00",
+      "completed_at": "2026-11-21T09:07:36+08:00",
+      "self_check": {
+        "icon_generator": "passed",
+        "png_sizes_rgba": "passed: 10 sizes, 16–1024 px",
+        "icns_decode": "passed",
+        "full_app_build": "passed: original build.sh in isolated /tmp staging",
+        "codesign": "passed: build and installed app",
+        "installed_icns_match": "passed: byte-for-byte match",
+        "installed_ui_launch": "passed",
+        "finder_icon_display": "passed: thumbnail, path icon and large preview",
+        "diff_check": "passed"
+      }
+    },
+    "TASK-01": {
+      "status": "skipped",
+      "executor": "main",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    },
+    "TASK-02": {
+      "status": "skipped",
+      "executor": "architect",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    },
+    "TASK-03": {
+      "status": "skipped",
+      "executor": "developer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    },
+    "CODE-REVIEW": {
+      "status": "skipped",
+      "executor": "code-reviewer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    },
+    "TASK-04": {
+      "status": "skipped",
+      "executor": "test-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    },
+    "TASK-05": {
+      "status": "skipped",
+      "executor": "knowledge-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "retry_count": 0
+    }
+  },
+  "rules_loaded": {
+    "solo-developer": [
+      "global",
+      "developer",
+      "lang-golang",
+      "sql-standard",
+      "write-swift"
+    ]
+  },
+  "decisions": [
+    {
+      "kind": "size_classification",
+      "stage": "PHASE-0",
+      "reason": "small: one handwritten icon source and deterministic generated resources; no app behavior or data changes"
+    },
+    {
+      "kind": "visual_direction",
+      "stage": "SOLO",
+      "reason": "cow head is the sole primary shape; note semantics remain a subtle forehead blaze and paper-like background"
+    },
+    {
+      "kind": "image_generation_unavailable",
+      "stage": "SOLO",
+      "reason": "built-in imagegen returned HTTP 402 balance required; no image produced and no CLI/API fallback used"
+    },
+    {
+      "kind": "native_icon_design",
+      "stage": "SOLO",
+      "reason": "final icon drawn with Swift/AppKit paths: warm apricot tile, ivory and cocoa cow face, pink muzzle"
+    },
+    {
+      "kind": "preserve_build",
+      "stage": "SOLO",
+      "reason": "original build.sh reused in /tmp/appnotes-cow-review.RGuBMs; existing Build left intact"
+    },
+    {
+      "kind": "installed_app_updated",
+      "stage": "SOLO",
+      "reason": "backed up old app, quit through app menu, replaced /Applications/AppNotes.app and relaunched; bundle icon and UI verified"
+    },
+    {
+      "kind": "finder_cache_refresh",
+      "stage": "SOLO",
+      "reason": "touch app bundle after ditto to invalidate stale icon display; Finder thumbnail and large preview now show cow icon"
+    }
+  ],
+  "summary": {
+    "status": "completed",
+    "report_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-icon-cow-redesign/workflow-summary.md",
+    "completed_at": "2026-11-21T09:07:36+08:00"
+  }
+}
