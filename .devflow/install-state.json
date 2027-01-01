@@ -216,6 +216,353 @@
           "sha256": "7412a4a5379a0d62b897a525a5b8014b64061f69c4b46a7d06322f495df1f1c2"
         }
       ]
+    },
+    "classic:claude": {
+      "host": "claude",
+      "edition": "classic",
+      "package_version": "0.2.2",
+      "files": [
+        {
+          "path": ".claude/.devflow-generated.json",
+          "sha256": "f55131f751d37ced1dd43917f9d32144bcc394c131e452d20941452ec634d423"
+        },
+        {
+          "path": ".claude/README.md",
+          "sha256": "b934b9ef8162e3371d30214c7283651cd6cd36c4eb2a2924e2b2d1f2f63d7836"
+        },
+        {
+          "path": ".claude/agents/devflow-architect.md",
+          "sha256": "04351886cb86a6f96c605b3d07bafc11b59f9b2ba57de23f48f7580b5a885643"
+        },
+        {
+          "path": ".claude/agents/devflow-code-reviewer.md",
+          "sha256": "80e140c70c3f238bb210bb30e2e365abe5a27c17c9e780e6a2a154bbf0b30c6c"
+        },
+        {
+          "path": ".claude/agents/devflow-developer.md",
+          "sha256": "9f5867dd22f48e59c952029b4bbb8c409c6d28e65d2970dd7b0d31c71d944421"
+        },
+        {
+          "path": ".claude/agents/devflow-knowledge-engineer.md",
+          "sha256": "2e4313fa85405dfaa003591b62d147c73b9560b1d10d8ed237b13951491ad7c8"
+        },
+        {
+          "path": ".claude/agents/devflow-leader.md",
+          "sha256": "46efca25a58dc5635bcb586a33d16bc00aff243027ba8cc71744845ad88964d7"
+        },
+        {
+          "path": ".claude/agents/devflow-solo-developer.md",
+          "sha256": "004dfae270fafda1eff77f1f7543370cb4a489356e34ed4eff2f437f1f52c053"
+        },
+        {
+          "path": ".claude/agents/devflow-test-engineer.md",
+          "sha256": "123f09bd75a308eaf2bd27d9334b47adf250d666733730d590553753be5254ee"
+        },
+        {
+          "path": ".claude/assets/devflow.defaults.yaml",
+          "sha256": "f1ec415c0071863647f047e2b26aecc5301b6b262d493aa15cfdb0e87c0ed47f"
+        },
+        {
+          "path": ".claude/assets/sub-developer-prompt.md",
+          "sha256": "42634ef8d541c774b08c7292a3652dbe544757796ccc13e386e4c47f1e8f5c95"
+        },
+        {
+          "path": ".claude/assets/workflow-state-template.json",
+          "sha256": "543fac660cf2d706f0ceb9220abd8dd9aee10572b19e4c3cce78b6c54566c91b"
+        },
+        {
+          "path": ".claude/checklists/gate-code-review.md",
+          "sha256": "d13690066ed103f53eeeacac4eca1267999ea4b8601ea6c0c085af14b9aa2fb4"
+        },
+        {
+          "path": ".claude/checklists/gate-task-03.md",
+          "sha256": "d3727c165fceff1a7c28ba45b9a7416642d919d1925fb704a615fa1e417623a1"
+        },
+        {
+          "path": ".claude/commands/abort-devflow.md",
+          "sha256": "c11a37c534a6bc0c5f0562ecd6d59152fcfd6a39002cdf27d073b042fbeafe35"
+        },
+        {
+          "path": ".claude/commands/analyze-requirement.md",
+          "sha256": "a87b12554c90966aacb0defae0dbd9ed4eee49cc27bf47dc5d688813ef979690"
+        },
+        {
+          "path": ".claude/commands/design-solution.md",
+          "sha256": "8d2529f5a35d9bfc3288bdcfca7ed92469bdb2c33a4f0765a163b996ee76bb1a"
+        },
+        {
+          "path": ".claude/commands/develop-code.md",
+          "sha256": "222d708aa391a05c7880e7a7f2c35f93f74dfe45c9a530ddf65f2d9b7836b265"
+        },
+        {
+          "path": ".claude/commands/distill-knowledge.md",
+          "sha256": "27898f2362ae8634303fea32420c6e8432feef86668778010b4ee028da601d8e"
+        },
+        {
+          "path": ".claude/commands/git-commit.md",
+          "sha256": "335cef3672463675ec414a6d859c492b81f72369b1130035e5e2f055717a70f9"
+        },
+        {
+          "path": ".claude/commands/git-prepare.md",
+          "sha256": "bd440ba380639e50cafd76bd3e9659e72dc9cb8dcbf38cc9688962b2648620a4"
+        },
+        {
+          "path": ".claude/commands/resume-devflow.md",
+          "sha256": "4462f9faa67a3ccc3cfd7ee1795083386da8a7dbea341f7e3f0ca3e900621fd2"
+        },
+        {
+          "path": ".claude/commands/review-code.md",
+          "sha256": "8021262b381d37decd5f5fabed6fa5434eb7075a5a1b3bea837771fe627a6e9c"
+        },
+        {
+          "path": ".claude/commands/run-tests.md",
+          "sha256": "3e2c64db342b94231024f3c23e44587489158ae8f81ed3e15accad457aa0df03"
+        },
+        {
+          "path": ".claude/commands/start-devflow.md",
+          "sha256": "ab58e0f5a61afeb23e8143ae5d68d1d78e350bfbf01a847172c731b8467cc154"
+        },
+        {
+          "path": ".claude/commands/status-devflow.md",
+          "sha256": "498f95c4b0b274eb7a3c138541b1b1578314567d7bd586386978f4df135206cc"
+        },
+        {
+          "path": ".claude/rules/architect.md",
+          "sha256": "cc026290e80bfaf1268faa525cec58bff98e4ea6aea3bf42afd34bf036ab12fc"
+        },
+        {
+          "path": ".claude/rules/code-review.md",
+          "sha256": "917ab84cd5c04cc8bfc0d3f389c076ce0f277790f408d6d443308edb6193f80f"
+        },
+        {
+          "path": ".claude/rules/developer.md",
+          "sha256": "d02f3320db38656b659d80ebc7d63b1fb5d5ca5d1a4bf38fea30fb2bbba96b96"
+        },
+        {
+          "path": ".claude/rules/global.md",
+          "sha256": "aec456b1e07ab874210b95fdff7a36a99d16fbe749a3442ff3f9ee45e14f6df9"
+        },
+        {
+          "path": ".claude/rules/knowledge-engineer.md",
+          "sha256": "1c81551ef564a1f0721a111818cd9421cb9969c2ccd526fde1f62116b63b3794"
+        },
+        {
+          "path": ".claude/rules/lang-golang.md",
+          "sha256": "824f16ad83f3d7f1052b62cfca5c0ab08646a19bfa4ac97634503c3ebb20b981"
+        },
+        {
+          "path": ".claude/rules/leader.md",
+          "sha256": "6517315c036980c0ae10cecc072edb35f2f9de5e4fda7fd8e8d65b0b4768088f"
+        },
+        {
+          "path": ".claude/rules/sql-standard.md",
+          "sha256": "8b4f26852b0a624e97e07f8a665c08818c9f94eb2bb6dd6dcc7f77281d88d092"
+        },
+        {
+          "path": ".claude/rules/tester.md",
+          "sha256": "f51f1916e3cad64879f45ca88f23949e5d1a3e4c4d5f2659539f225bc6c65b80"
+        },
+        {
+          "path": ".claude/runtime/start-workflow.md",
+          "sha256": "7b2ed08431dde7adc60fb5f1083bfd1c6fd75b2fe8ea165a82bdb3c22e5b8e97"
+        },
+        {
+          "path": ".claude/runtime/workflow-state-spec.md",
+          "sha256": "f9736f0725dc901570ffc170fa1ac479b19065005ef2357ec83aa81455ec05ec"
+        },
+        {
+          "path": ".claude/skills/agent-observability/SKILL.md",
+          "sha256": "1e3377696a2bc9d3da19f9f8f3a54012202c2276e6d411faad9b2bfe14fa8258"
+        },
+        {
+          "path": ".claude/skills/agent-observability/config/pricing.json",
+          "sha256": "ee1429e281d929e0bc66f821df8ff15d6ae2ede0da65e893d42c9bbb1f1ae53f"
+        },
+        {
+          "path": ".claude/skills/agent-observability/logs/.gitkeep",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": ".claude/skills/agent-observability/references/quickstart.md",
+          "sha256": "5808766eed55735c13a891d1bc77cc16853ab21d9ba73d5bb3a5f83b0b8d3cd0"
+        },
+        {
+          "path": ".claude/skills/agent-observability/references/schema-v2.md",
+          "sha256": "0d230b3b2956b9873040759e3a9c1cdbb8ff3c2150d6b49124e439b8bb74b275"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/__init__.py",
+          "sha256": "c6bb99eeab56da680bc471fd5130f2db652eccd39fa606e809dcd1248ecbbc40"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/build_dashboard_data.py",
+          "sha256": "166dc56d2ca3853212674a6c9cfbc316ce73475bbe863463ed95f4527aca50f5"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/__init__.py",
+          "sha256": "b25ce122be3b9133a62633ff7180443db0b95e83bc72965e7d272a225e53eb6e"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agent_identity.py",
+          "sha256": "eef199a447dcbf5921689eed3554f73075e82231a9fe026ffc56069eda5c1c3e"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agentlens/__init__.py",
+          "sha256": "13a560314a8bedca5da7fd65c5158f0d8961f4bc8771141fd5d0ea9f7603f69d"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agentlens/bootstrap.py",
+          "sha256": "6355117448c06299da22c0971292bc950dad138c4d350315ab2c228097aeb5b7"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agentlens/normalize.py",
+          "sha256": "6cae94c0c45be86659615a11f4e64a2f07debace9fbd29817333550f38df7c3b"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agentlens/runtime.py",
+          "sha256": "2d734ee9e6bcc511619f2864ad11532ea3fc6bc156ea2b1ceec07b90d5e8f91b"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/agentlens/tracing.py",
+          "sha256": "e7976add7cb28cf1952d430b0e3063a7a612163b338db4d5c8e14997ba772779"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/cls_sink.py",
+          "sha256": "22045a53b23b6e878fbdfacfb455a5c561d83f358112c6e8688a0047ed37ec82"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/cls_uploader.mjs",
+          "sha256": "20b1c9caeb85cb82d1c19ad69895d20446678dbb4fca7a2cd083ce3d91b23fde"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/collector.py",
+          "sha256": "adacde3bd89e59b99bd27343b1957ce6b72354a4f3e13474ebcf197bd51e6b32"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/devflow.py",
+          "sha256": "d72124c7ad1c13ec64878357964a35e99095557ae8c0aa0203f8b29baef2836a"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/emitter.py",
+          "sha256": "462b1377acff6fd26ae41ef299d047b1ec16fd159b65c18586d379d5fd10c8aa"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/runtime.py",
+          "sha256": "6a1f559e0f54d40eb9a30ff0b044768da64135c5d386f7eb16322a78945d0a2f"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/scanner.py",
+          "sha256": "17f990534c5554469e96775dd097be77aa1836cd887aee57945cca4b37c9d9da"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/core/state.py",
+          "sha256": "78114c959c1a6fb54288474a0765e874d993eaa8529e03b676f534559e0c14e3"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/dashboard/index.html",
+          "sha256": "b75da39488ac1b2f65a11d3bec958bc780fdc48af0752274c6c9d113717ca73a"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/main.py",
+          "sha256": "e97157c13a15417ea4950d3f7757bed99e7c4f330cac073ae0676c7e9aec4542"
+        },
+        {
+          "path": ".claude/skills/agent-observability/scripts/run_hook.sh",
+          "sha256": "29636ef610989612f6c5c9548357d698223a52ed930990bdad018e94f235daec"
+        },
+        {
+          "path": ".claude/skills/agent-observability/templates/settings-hook.json",
+          "sha256": "bcc7380ad2855ef56026d6664f055d8d8b6b2fae7b5ffab43193c679e68dea47"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/fixtures/transcript.jsonl",
+          "sha256": "d109cb43bf58399586ba6317bcaf1920bfa032cd11b246fdcaf84b5e0382ba92"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_agent_identity.py",
+          "sha256": "5cd6fd7c23668a852d8e3cd12224a28334f98c3f38a9836d060d0fc257b1f0d4"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_build_dashboard_data.py",
+          "sha256": "790b1040e41ab14c0c7fcd3c3a9c8033fca0763195d81e4de0e1026f69d53f11"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_cls_sink.py",
+          "sha256": "982c48fab86f9de3582f659afc825102b30f0287ef8a0e4fc75b7022b9f6cf70"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_collector.py",
+          "sha256": "9d766315acfdf505e9741dde1c4f1dbf7fb82dce513a0ce8722e7261139f82e0"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_devflow.py",
+          "sha256": "1d795f585d468659db19212d45fa856b546363d1b745d2a6c2c611e0f9bd3e12"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_pricing_overrides.py",
+          "sha256": "c44b1716251cb021c7067e62c2484dc5d8dc85d7a878bf1f89c26bfe3a323383"
+        },
+        {
+          "path": ".claude/skills/agent-observability/tests/test_runtime_flow.py",
+          "sha256": "f908b959d18754f7ceedae0416fb7cda2873b3b0bbcbd77073a9a34d70f941d3"
+        },
+        {
+          "path": ".claude/skills/brainstorming/SKILL.md",
+          "sha256": "bba47904a7f6bbee3bf8a107ebbe84e65d392be683bbb898ded736b29e415f90"
+        },
+        {
+          "path": ".claude/skills/brainstorming/scripts/frame-template.html",
+          "sha256": "fb22ba9d47f3b83b56e0a95d52a3c2727db03b0d4365078d92c850293a62457b"
+        },
+        {
+          "path": ".claude/skills/brainstorming/scripts/helper.js",
+          "sha256": "e763d82f32b4ebb320be2f0d08449d3e5a0585778edf5c407c1fdab3f39976a5"
+        },
+        {
+          "path": ".claude/skills/brainstorming/scripts/server.cjs",
+          "sha256": "ea81185f581897c67d4b417eeb9bc7a158c50e0932c73047054fe53efc2683ef"
+        },
+        {
+          "path": ".claude/skills/brainstorming/scripts/start-server.sh",
+          "sha256": "3442a54b5ee5511637d27bf696e092b72f94c2324f40b5ba4410da4dd0c23bc8"
+        },
+        {
+          "path": ".claude/skills/brainstorming/scripts/stop-server.sh",
+          "sha256": "f65b7634a27343eab2086bdb6c59ba78695685f471b5a577b08a8817f7c50600"
+        },
+        {
+          "path": ".claude/skills/brainstorming/spec-document-reviewer-prompt.md",
+          "sha256": "12cb5ed58aef41b8da6fbb505547c71ca3f5658c83b66ca6e556c936308b3189"
+        },
+        {
+          "path": ".claude/skills/brainstorming/visual-companion.md",
+          "sha256": "8e5a7cecdae3148dad6f998892a86cf74430fb80c4ec5e854981ad72cc87edf0"
+        },
+        {
+          "path": ".claude/skills/knowledge-distillation/SKILL.md",
+          "sha256": "bb3c3cf57d9c1317f97b550647522626649f7479021bf673b41e0c1e97011ebb"
+        },
+        {
+          "path": ".claude/skills/tech-design/SKILL.md",
+          "sha256": "8792846f60e91bd9427f202081329db4fe1a0ded02d963c3c9b1fbf2beb25485"
+        },
+        {
+          "path": ".claude/skills/tech-design/references/general.md",
+          "sha256": "23e98201e2f15cf12b092b0ec527216b6fd3c5877b9d74e2774143944264a950"
+        },
+        {
+          "path": ".claude/skills/writing-plans/SKILL.md",
+          "sha256": "6696cd3cebe5ac4b114d827a6ed6c1761698efd3dfe3c82514561e4b5978441b"
+        },
+        {
+          "path": ".claude/skills/writing-plans/plan-document-reviewer-prompt.md",
+          "sha256": "06858cee72ce0f293d16442c467ca168da9f1a2c96c751570f357148e6e167fa"
+        },
+        {
+          "path": ".claude/workflows/devflow.md",
+          "sha256": "7de113a848f204d35b52a48a38c38750bca8400292659af6b68a267071e57197"
+        }
+      ]
     }
   }
 }
