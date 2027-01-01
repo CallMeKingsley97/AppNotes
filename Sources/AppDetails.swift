@@ -290,6 +290,7 @@ final class AppDetailsStore: ObservableObject {
     private let now: () -> Date
     private let queue = DispatchQueue(label: "AppNotes.details-cache")
     private var failedAttempts: Set<String> = []
+    var onDetailsFetched: ((AppDetails) -> Void)?
 
     init(directory: URL? = nil, loader: any AppDetailsLoading = AppStoreDetailsClient(),
          now: @escaping () -> Date = Date.init) {
@@ -320,6 +321,10 @@ final class AppDetailsStore: ObservableObject {
 
     func load(app: AppEntry, language: String, force: Bool = false) async {
         let key = Self.key(for: app, language: language)
+        if let cached = records[key],
+           cached.listing.description?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            onDetailsFetched?(cached)
+        }
         guard !loading.contains(key) else { return }
         if !force {
             if let cached = records[key],
@@ -335,6 +340,9 @@ final class AppDetailsStore: ObservableObject {
             let details = try await loader.fetch(app: app, country: Self.country(for: app, language: language), language: language)
             try Task.checkCancellation()
             guard details.listing.matches(app) else { throw AppDetailsError.notFound }
+            if details.listing.description?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                onDetailsFetched?(details)
+            }
             if details.page == nil {
                 // A successful lookup can accompany a failed/limited public page.
                 // Keep the complete previous snapshot and its honest timestamp.

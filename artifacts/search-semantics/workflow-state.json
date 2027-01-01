@@ -1,0 +1,275 @@
+{
+  "version": "1.3",
+  "task_id": "SEARCH-20261231-001",
+  "task_slug": "search-semantics",
+  "run_mode": "auto",
+  "runtime_mode": "ide",
+  "size_class": "medium",
+  "current_stage": "summary",
+  "last_event": "workflow_completed",
+  "next_target": "main",
+  "last_error": null,
+  "workspace_root": "/Users/kingsley/Documents/code/swift/app-notes",
+  "artifacts_dir": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics",
+  "created_at": "2026-12-31T23:09:43+08:00",
+  "updated_at": "2027-01-01T03:59:50+08:00",
+  "project_config": {
+    "name": "AppNotes",
+    "default_branch": "main",
+    "coding_standards": "Swift 5, macOS 15+, SwiftUI/AppKit; follow DESIGN_LANGUAGE.md and AGENTS.md"
+  },
+  "stages": {
+    "SOLO": {
+      "status": "pending",
+      "executor": "solo-developer",
+      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-01": {
+      "status": "completed",
+      "executor": "main",
+      "description": "需求分析 + superpowers:brainstorming 澄清",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/01-requirement/requirement-report.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2026-12-31T23:11:00+08:00",
+      "completed_at": "2026-12-31T23:18:17+08:00",
+      "self_check": {
+        "phase0_scan": "passed",
+        "code_research": "passed: explorer read-only summary",
+        "user_confirmation": "passed: confirmed steps 1-4, prefetch default on",
+        "report_complete": "passed: AI analysis, Q&A, scope in/out, success criteria, risks"
+      }
+    },
+    "TASK-02": {
+      "status": "completed",
+      "executor": "architect",
+      "description": "技术方案设计 + 执行计划文档",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/02-design/tech-design.md",
+      "artifact_http": null,
+      "execution_plan_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/02-design/execution-plan.md",
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2026-12-31T23:19:38+08:00",
+      "completed_at": "2026-12-31T23:46:49+08:00",
+      "self_check": {
+        "tech_design": "passed: overview, flow, interfaces, pseudocode, error handling, perf, risks",
+        "parallel_tasks": "passed: 6 PTs <= max_parallel_sub_developers(6)",
+        "whitelist_disjoint": "passed: 14 files unique, absolute paths, no tests, no 04-e2e/05-knowledge",
+        "pseudocode_lines": "passed: each PT >= 6 lines",
+        "api_docs_pt": "not_required: no HTTP API changes",
+        "interface_contract_frozen": "passed: SearchEngine/DescriptionIndex/SearchUI/Preferences/AppDetails/main/localization keys fixed in tech-design"
+      }
+    },
+    "TASK-03": {
+      "status": "completed",
+      "executor": "developer",
+      "description": "代码实现（并行 spawn sub-developer）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/03-code/change-report.md",
+      "artifact_http": null,
+      "parallel_tasks_summary": {
+        "total": 6,
+        "completed": 6,
+        "failed": 0,
+        "tasks": [
+          "PT-01:completed",
+          "PT-02:completed",
+          "PT-03:completed",
+          "PT-04:completed",
+          "PT-05:completed",
+          "PT-06:completed"
+        ]
+      },
+      "api_docs_generated": false,
+      "api_docs_path": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2026-12-31T23:51:31+08:00",
+      "completed_at": "2027-01-01T00:49:31+08:00",
+      "self_check": {
+        "acceptance": "passed: 34/34 items PASS (PT-01 6, PT-02 6, PT-03 6, PT-04 6, PT-05 5, PT-06 5)",
+        "whitelist": "passed: 14 whitelisted files + change-report.md only; no Tests/scripts/PriceViews edits; no writes to 04-e2e/05-knowledge",
+        "build": "passed: ./build.sh with SDKROOT=/Applications/Xcode-26.3.0.app/.../MacOSX.sdk (default CommandLineTools SDK mismatched with swiftc 6.2.4; pre-existing env issue)",
+        "tests": "passed: zsh test.sh offline suites + plutil + 343 bilingual localization keys",
+        "offline_selfcheck": "passed: SearchEngine and DescriptionIndex/DescriptionPrefetcher temp harnesses",
+        "api_docs": "not_required: no HTTP API changes",
+        "security": "passed: no hardcoded secrets, network via AppleRequestQueue only, no SQL"
+      }
+    },
+    "CODE-REVIEW": {
+      "status": "completed",
+      "executor": "code-reviewer",
+      "description": "代码审查（规范、安全、性能、SQL 等）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/03-code/review-report.md",
+      "artifact_http": null,
+      "review_result": "passed",
+      "review_comment": "PASSED：14 个白名单文件、34/34 acceptance 通过，越界检查与 API 文档校验通过；三处入口统一接入、范围重置、开关关闭不请求且不参与匹配、描述索引解耦与 30 天回退、批量≤10 与 AppleRequestQueue 复用、摘要/高亮/备注优先、异步选中项收敛、本地化 343 键一致均核验通过；无 P0/P1，7 项 P2 建议（country ASCII 校验、批量写盘合并、旧缓存覆盖、视图重复计算、兼容 SearchField 观察副作用、run 函数长度/魔法数字、磁盘错误静默）。",
+      "retry_count": 0,
+      "started_at": "2027-01-01T00:52:20+08:00",
+      "completed_at": "2027-01-01T01:21:05+08:00",
+      "self_check": {
+        "whitelist": "passed: 14 whitelisted files + change-report only; .devflow/install-state.json predates workflow init",
+        "acceptance": "passed: 34/34 items verified PASS, counts match execution-plan",
+        "api_docs": "not_required: no HTTP API changes",
+        "security": "passed: no hardcoded secrets, local-only query input, URLComponents-built lookup URLs, 5MB response cap",
+        "performance": "passed with P2 suggestions: batch <=10, queue rate limit, precomputed normalized text; noted repeated view computations and per-upsert full saves",
+        "concurrency": "passed: MainActor + actor + serial disk queue, passToken guards stale results",
+        "localization": "passed: 343 keys identical zh/en, placeholders match, all referenced keys present",
+        "tests": "P2 only: 7 suggestions, 0 P0, 0 P1 -> PASSED"
+      }
+    },
+    "TASK-04": {
+      "status": "completed",
+      "executor": "test-engineer",
+      "description": "根据项目现有体系补充并执行必要测试",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/04-e2e/test-report.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-01T01:24:03+08:00",
+      "completed_at": "2027-01-01T03:00:00+08:00",
+      "self_check": {
+        "tests": "passed: zsh test.sh 8/8 targets (PreferencesTests, AppDetailsTests, CustomCategoryTests, ManualImportTests, PriceMonitoringTests, MonitorReliabilityTests, SearchEngineTests, DescriptionIndexTests) + plutil 3/3 OK",
+        "build": "passed: ./build.sh and zsh ui-review.sh with SDKROOT=/Applications/Xcode-26.3.0.app/.../MacOSX.sdk",
+        "ui_review": "passed --search-only and --appearance-only; full UIReview blocked by pre-existing baseline failure (sidebar click did not select requested page, reproduced on clean HEAD)",
+        "real_app": "passed launch/prefetch verification: installed Build/AppNotes.app, search-descriptions.json schemaVersion=1 with 128 non-empty records, user data SHA-256 unchanged; manual GUI interaction via System Events blocked/not-run, manual steps recorded",
+        "added_cases": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/04-e2e/added-cases.md",
+        "production_code_untouched": "passed: only Tests/*, test.sh, ui-review.sh modified",
+        "scope": "SearchEngine, DescriptionIndex/Prefetcher, Preferences/AppDetails callback, localization, UIReview isolated search flow"
+      }
+    },
+    "TASK-05": {
+      "status": "completed",
+      "executor": "knowledge-engineer",
+      "description": "知识沉淀",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/knowledge/search-semantics.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-01T03:01:54+08:00",
+      "completed_at": "2027-01-01T03:11:05+08:00",
+      "self_check": {
+        "skill": "passed: knowledge-distillation invoked and its 4-step method applied",
+        "inputs": "passed: TASK-01/02/03/CODE-REVIEW/04 artifacts read",
+        "output": "passed: artifacts/knowledge/search-semantics.md created with front matter and categorized entries",
+        "dedup": "passed: no existing search-semantics.md; existing app-icon knowledge files have no overlapping topics",
+        "quality": "passed: reusable, specific, conclusion-oriented, concise entries; no raw artifact copy"
+      }
+    }
+  },
+  "decisions": [
+    {
+      "kind": "size_classification",
+      "stage": "PHASE-0",
+      "reason": "medium: new search engine + persisted App Store description index with background batch fetch + UI scope/highlight integration across main list and quick search + settings/localization/docs; multi-module but cohesive, no destructive migration"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-01",
+      "role": "code-research",
+      "agent_type": "Explore",
+      "agent_id": "a62371eec34f16291"
+    },
+    {
+      "kind": "user_confirmation",
+      "stage": "TASK-01",
+      "reason": "用户确认按步骤 1-4 实现；后台描述预取默认开启（启动扫描后延迟低优先级批量拉取，设置可关闭）"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-02",
+      "role": "architect",
+      "agent_type": "devflow-architect",
+      "agent_id": "ad5ac8ecd4e575095"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-03",
+      "role": "developer",
+      "agent_type": "devflow-developer",
+      "agent_id": "a688d2df58710cae7"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "CODE-REVIEW",
+      "role": "code-reviewer",
+      "agent_type": "devflow-code-reviewer",
+      "agent_id": "a14288386c3a9175e"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-04",
+      "role": "test-engineer",
+      "agent_type": "devflow-test-engineer",
+      "agent_id": "a2a7a9c038be3f26c"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-05",
+      "role": "knowledge-engineer",
+      "agent_type": "devflow-knowledge-engineer",
+      "agent_id": "a5f39330dc10c57d8"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "summary",
+      "role": "leader",
+      "agent_type": "devflow-leader",
+      "agent_id": "aa9f7e119cb595ca5"
+    },
+    {
+      "kind": "post_workflow_polish",
+      "stage": "summary",
+      "reason": "修复 UIReview 截图暴露的 SearchScopeMenu 双箭头视觉瑕疵：Sources/SearchUI.swift 增加 .menuIndicator(.hidden)；重新运行 ui-review.sh、UIReview --search-only、zsh test.sh（8/8 + plutil 3/3）、./build.sh 均通过，并替换 /Applications/AppNotes.app 后启动新版本（保留用户数据，search-descriptions.json 128 条非空描述）"
+    }
+  ],
+  "summary": {
+    "status": "completed",
+    "report_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/search-semantics/workflow-summary.md",
+    "completed_at": "2026-12-31T19:19:04+0000"
+  },
+  "rules_loaded": {
+    "architect": [
+      "global",
+      "architect"
+    ],
+    "developer": [
+      "global",
+      "developer",
+      "lang-golang",
+      "sql-standard"
+    ],
+    "code-reviewer": [
+      "global",
+      "code-review",
+      "sql-standard",
+      "lang-golang"
+    ],
+    "test-engineer": [
+      "global",
+      "tester",
+      "AGENTS"
+    ],
+    "knowledge-engineer": [
+      "global",
+      "knowledge-engineer"
+    ],
+    "leader": [
+      "global",
+      "leader"
+    ]
+  }
+}

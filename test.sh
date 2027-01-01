@@ -38,4 +38,16 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
   Tests/DetailsFixtures.swift Tests/PriceFixtures.swift Tests/MonitorReliabilityTests.swift \
   -o Build/Tests/MonitorReliabilityTests
 Build/Tests/MonitorReliabilityTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/SearchEngine.swift Sources/Models.swift Tests/SearchEngineTests.swift \
+  -o Build/Tests/SearchEngineTests
+Build/Tests/SearchEngineTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/SearchEngine.swift Sources/DescriptionIndex.swift Sources/AppVersion.swift Sources/AppleRequestQueue.swift \
+  Sources/Models.swift Sources/Preferences.swift Sources/AppDetails.swift \
+  Tests/DetailsFixtures.swift Tests/DescriptionIndexTests.swift \
+  -o Build/Tests/DescriptionIndexTests
+Build/Tests/DescriptionIndexTests
 plutil -lint Info.plist Resources/en.lproj/Localizable.strings Resources/zh-Hans.lproj/Localizable.strings

@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var preferences: AppPreferences
     @ObservedObject var monitor = PriceMonitorStore.shared
+    @ObservedObject var descriptionIndex: DescriptionIndex = .shared
+    @ObservedObject var descriptionPrefetcher: DescriptionPrefetcher = .shared
+    @ObservedObject var library: AppLibrary = .shared
     var onManageWatches: () -> Void = {}
 
     var body: some View {
@@ -29,6 +32,18 @@ struct SettingsView: View {
                     }
                     Text(preferences.text("settings.language.help"))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                DetailCard {
+                    Label(preferences.text("settings.search"), systemImage: "magnifyingglass").font(.headline)
+                    Toggle(isOn: $preferences.searchDescriptionsEnabled) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(preferences.text("settings.search.description"))
+                            Text(preferences.text("settings.search.description.help"))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.toggleStyle(.switch)
+                    searchStatus
                 }
                 DetailCard {
                     Label(preferences.text("monitor.title"), systemImage: "bell").font(.headline)
@@ -61,6 +76,33 @@ struct SettingsView: View {
         }
         .frame(width: 520, height: 620)
         .background(AppSurface.canvas)
+    }
+
+    @ViewBuilder private var searchStatus: some View {
+        let status = descriptionPrefetcher.status
+        let language = preferences.language.resolvedIdentifier()
+        let coverage = descriptionIndex.coverage(for: library.apps, language: language)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if status.isRunning {
+                    ProgressView().controlSize(.small)
+                    Text(preferences.text("settings.search.progress", status.completed, status.total))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                } else {
+                    Text(preferences.text("settings.search.status", coverage.covered, coverage.total))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            if let errorKey = status.lastErrorKey {
+                Text(preferences.text(errorKey))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if preferences.searchDescriptionsEnabled && !status.isRunning {
+                Button(preferences.text("search.index.retry")) { descriptionPrefetcher.retry() }
+                    .buttonStyle(AppActionStyle())
+            }
+        }
     }
 
     private func appearanceOption(_ appearance: AppAppearance) -> some View {

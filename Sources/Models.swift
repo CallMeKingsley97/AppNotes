@@ -78,13 +78,15 @@ final class AppLibrary: ObservableObject {
     @Published private(set) var apps: [AppEntry] = []
     @Published private(set) var isScanning = false
     var additionalApps: () -> [AppEntry] = { [] }
+    private let scanner: () -> [AppEntry]
     private var installed: [AppEntry] = []
     private var hasScanned = false
 
-    init(apps: [AppEntry]? = nil) {
+    init(apps: [AppEntry]? = nil, scanner: @escaping () -> [AppEntry] = AppScanner.scan) {
         let initial = apps ?? []
         self.apps = initial
         self.installed = initial.filter { $0.origin != .manual }
+        self.scanner = scanner
         hasScanned = apps != nil
     }
 
@@ -96,7 +98,7 @@ final class AppLibrary: ObservableObject {
         guard !isScanning else { return }
         isScanning = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let scanned = AppScanner.scan()
+            let scanned = self.scanner()
             DispatchQueue.main.async {
                 self.installed = scanned
                 self.hasScanned = true

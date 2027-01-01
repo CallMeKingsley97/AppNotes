@@ -230,8 +230,11 @@ struct CategoryAppsEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: CustomCategoryStore
     @ObservedObject var library: AppLibrary
+    @ObservedObject var descriptionIndex = DescriptionIndex.shared
+    @ObservedObject var descriptionPrefetcher = DescriptionPrefetcher.shared
     let category: CustomAppCategory
     @State private var query = ""
+    @State private var scope: SearchScope = .all
     @State private var selectedPaths: Set<String>
 
     init(store: CustomCategoryStore, library: AppLibrary, category: CustomAppCategory) {
@@ -241,49 +244,73 @@ struct CategoryAppsEditor: View {
         _selectedPaths = State(initialValue: Set(store.memberships.filter { $0.value.contains(category.id) }.keys))
     }
 
-    private var visibleApps: [AppEntry] {
+    private var visibleResults: [SearchResult] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return library.apps.filter { term.isEmpty || $0.matches(term, note: "") }
+        let docs = descriptionIndex.documents(for: library.apps, note: { _ in "" },
+                                              language: preferences.language.resolvedIdentifier(),
+                                              includeDescriptions: preferences.searchDescriptionsEnabled)
+        if term.isEmpty {
+            return SearchEngine.search(docs, query: "", scope: .all)
+        }
+        return SearchEngine.search(docs, query: term, scope: scope)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 18) {
                 PageHeading(title: category.name, subtitle: preferences.text("category.manageHelp"), symbol: "folder")
-                SearchField(text: $query, prompt: preferences.text("category.search"))
+                SearchField(text: $query, prompt: preferences.text("category.search"),
+                            scope: $scope, index: descriptionIndex, prefetcher: descriptionPrefetcher)
             }
             .padding(PageStyle.inset)
             Divider()
             List {
-                ForEach(visibleApps) { app in
+                ForEach(visibleResults) { result in
                     Toggle(isOn: Binding(
-                        get: { selectedPaths.contains(app.path) },
+                        get: { selectedPaths.contains(result.app.path) },
                         set: { included in
-                            if included { selectedPaths.insert(app.path) }
-                            else { selectedPaths.remove(app.path) }
+                            if included { selectedPaths.insert(result.app.path) }
+                            else { selectedPaths.remove(result.app.path) }
                         })) {
                         HStack(spacing: 10) {
-                            AppIcon(app: app, size: 32)
+                            AppIcon(app: result.app, size: 32)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(app.name).font(.callout.weight(.medium)).lineLimit(1)
-                                Text(app.path).font(.caption).foregroundStyle(.secondary)
-                                    .lineLimit(1).truncationMode(.middle)
+                                HighlightedText(result.app.name,
+                                                terms: result.matchedName ? result.nameMatchedTerms : [],
+                                                font: .callout.weight(.medium))
+                                    .lineLimit(1)
+                                if result.matchedDescription, !result.matchedNote,
+                                   let snippet = result.descriptionSnippet {
+                                    DescriptionSnippetLabel(snippet: snippet,
+                                                            terms: result.descriptionMatchedTerms,
+                                                            font: .caption, lineLimit: 1)
+                                } else {
+                                    Text(result.app.path).font(.caption).foregroundStyle(.secondary)
+                                        .lineLimit(1).truncationMode(.middle)
+                                }
                             }
                             Spacer(minLength: 0)
                         }
                         .padding(.leading, 6).padding(.vertical, 5)
                     }
-                    .toggleStyle(.checkbox).help(app.path)
-                    .accessibilityLabel(app.name)
-                    .accessibilityIdentifier("category.app." + app.path)
+                    .toggleStyle(.checkbox).help(result.app.path)
+                    .accessibilityLabel(result.app.name)
+                    .accessibilityIdentifier("category.app." + result.app.path)
+                    .accessibilityValue(SearchResultPresentation.matchSources(for: result, preferences: preferences))
                 }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             .overlay {
-                if visibleApps.isEmpty {
-                    EmptyState(symbol: "magnifyingglass", title: preferences.text("search.noResults"),
-                               message: preferences.text("category.searchHelp"), compact: true)
+                if visibleResults.isEmpty {
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        EmptyState(symbol: "magnifyingglass", title: preferences.text("search.noResults"),
+                                   message: preferences.text("category.searchHelp"), compact: true)
+                    } else {
+                        SearchEmptyStateView(scope: scope, apps: library.apps, index: descriptionIndex,
+                                             prefetcher: descriptionPrefetcher, compact: true,
+                                             onResetScope: { scope = .all })
+                    }
                 }
             }
             Divider()
@@ -308,5 +335,9 @@ struct CategoryAppsEditor: View {
         }
         .frame(width: 540, height: 560)
         .background(AppSurface.canvas)
+        .onAppear { scope = .all }
+        .onChange(of: query) { _, newValue in
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { scope = .all }
+        }
     }
 }

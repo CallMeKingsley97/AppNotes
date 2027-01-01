@@ -65,6 +65,9 @@ final class AppPreferences: ObservableObject {
     @Published var hudEnabled: Bool {
         didSet { persist(hudEnabled, forKey: "hudEnabled") }
     }
+    @Published var searchDescriptionsEnabled: Bool {
+        didSet { persist(searchDescriptionsEnabled, forKey: "searchDescriptionsEnabled") }
+    }
 
     private let defaults: UserDefaults
     private let resourceBundle: Bundle
@@ -75,6 +78,7 @@ final class AppPreferences: ObservableObject {
         appearance = AppAppearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         hudEnabled = defaults.bool(forKey: "hudEnabled")
+        searchDescriptionsEnabled = defaults.object(forKey: "searchDescriptionsEnabled") as? Bool ?? true
     }
 
     var locale: Locale { Locale(identifier: language.resolvedIdentifier()) }

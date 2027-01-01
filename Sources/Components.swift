@@ -109,19 +109,22 @@ struct AppIcon: View {
 struct IconButtonChrome: ViewModifier {
     var tint: Color = .primary
     var isPressed = false
+    var dimsWhenDisabled = true
     @State private var isHovering = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var appearsEnabled: Bool { isEnabled || !dimsWhenDisabled }
+
     private var fillOpacity: Double {
-        guard isEnabled else { return 0 }
+        guard appearsEnabled else { return 0 }
         if isPressed { return 0.16 }
         if isHovering { return 0.10 }
         return 0
     }
 
     private var strokeOpacity: Double {
-        guard isEnabled, isHovering || isPressed else { return 0 }
+        guard appearsEnabled, isHovering || isPressed else { return 0 }
         return isPressed ? 0.22 : 0.16
     }
 
@@ -129,7 +132,7 @@ struct IconButtonChrome: ViewModifier {
         content
             .labelStyle(.iconOnly)
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(isEnabled ? tint : Color(nsColor: .tertiaryLabelColor))
+            .foregroundStyle(appearsEnabled ? tint : Color(nsColor: .tertiaryLabelColor))
             .frame(width: 30, height: 30)
             .background(Color.primary.opacity(fillOpacity), in: Radius.shape(Radius.control))
             .overlay {
@@ -137,9 +140,9 @@ struct IconButtonChrome: ViewModifier {
                     .strokeBorder(Color.primary.opacity(strokeOpacity), lineWidth: 1)
             }
             .contentShape(Radius.shape(Radius.control))
-            .onHover { isHovering = $0 && isEnabled }
+            .onHover { isHovering = $0 && appearsEnabled }
             .onChange(of: isEnabled) { _, enabled in
-                if !enabled { isHovering = false }
+                if !enabled && dimsWhenDisabled { isHovering = false }
             }
             .animation(Motion.feedback(reduced: reduceMotion), value: isHovering)
             .animation(Motion.feedback(reduced: reduceMotion), value: isPressed)
@@ -148,17 +151,18 @@ struct IconButtonChrome: ViewModifier {
 }
 
 extension View {
-    func iconButtonChrome(tint: Color = .primary, isPressed: Bool = false) -> some View {
-        modifier(IconButtonChrome(tint: tint, isPressed: isPressed))
+    func iconButtonChrome(tint: Color = .primary, isPressed: Bool = false, dimsWhenDisabled: Bool = true) -> some View {
+        modifier(IconButtonChrome(tint: tint, isPressed: isPressed, dimsWhenDisabled: dimsWhenDisabled))
     }
 }
 
 struct IconButtonStyle: PrimitiveButtonStyle {
     var tint: Color = .primary
+    var dimsWhenDisabled = true
 
     func makeBody(configuration: Configuration) -> some View {
         Button(role: configuration.role, action: configuration.trigger) {
-            configuration.label.iconButtonChrome(tint: tint)
+            configuration.label.iconButtonChrome(tint: tint, dimsWhenDisabled: dimsWhenDisabled)
         }
         .buttonStyle(.borderless)
     }
@@ -247,13 +251,40 @@ struct SearchField: View {
     @EnvironmentObject private var preferences: AppPreferences
     @Binding var text: String
     let prompt: String
+    @Binding var scope: SearchScope
+    @ObservedObject var index: DescriptionIndex
+    @ObservedObject var prefetcher: DescriptionPrefetcher
+    private let showsScopeMenu: Bool
     @FocusState private var isFocused: Bool
+
+    init(text: Binding<String>, prompt: String, scope: Binding<SearchScope>,
+         index: DescriptionIndex, prefetcher: DescriptionPrefetcher) {
+        _text = text
+        self.prompt = prompt
+        _scope = scope
+        _index = ObservedObject(wrappedValue: index)
+        _prefetcher = ObservedObject(wrappedValue: prefetcher)
+        showsScopeMenu = true
+    }
+
+    /// 既有价格列表搜索框不带搜索范围菜单。
+    init(text: Binding<String>, prompt: String) {
+        _text = text
+        self.prompt = prompt
+        _scope = Binding.constant(.all)
+        _index = ObservedObject(wrappedValue: DescriptionIndex.shared)
+        _prefetcher = ObservedObject(wrappedValue: DescriptionPrefetcher.shared)
+        showsScopeMenu = false
+    }
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(prompt, text: $text).textFieldStyle(.plain).focused($isFocused)
                 .accessibilityLabel(prompt)
+            if showsScopeMenu {
+                SearchScopeMenu(scope: $scope, index: index, prefetcher: prefetcher)
+            }
             if !text.isEmpty {
                 Button {
                     text = ""

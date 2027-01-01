@@ -38,10 +38,13 @@ struct ManagerView: View {
     @ObservedObject var imports = ManualImportStore.shared
     @ObservedObject var monitor = PriceMonitorStore.shared
     @ObservedObject var monitorNavigation = MonitorNavigation.shared
+    @ObservedObject var descriptionIndex = DescriptionIndex.shared
+    @ObservedObject var descriptionPrefetcher = DescriptionPrefetcher.shared
     @State private var monitorRouteID = UUID()
     @State private var eventSelection: UUID?
     @State private var watchSelection: String?
     @State private var query = ""
+    @State private var scope: SearchScope = .all
     @State private var pendingSelection: String?
     @State private var selection: String?
     @State private var filter: String? = LibraryFilter.all.rawValue
@@ -58,13 +61,14 @@ struct ManagerView: View {
         guard let filter, filter.hasPrefix("custom:") else { return nil }
         return categoryStore.categories.first { $0.id.uuidString == String(filter.dropFirst(7)) }
     }
-    private var filtered: [AppEntry] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matchingApps = library.apps.filter { app in
-            let belongs = activeFilter?.contains(app, store: store) ?? (activeCustomCategory.map { categoryStore.contains(app, in: $0) } ?? false)
-            return belongs && (term.isEmpty || app.matches(term, note: store.note(for: app.path)))
+    private var filtered: [SearchResult] {
+        let allowed = library.apps.filter { app in
+            activeFilter?.contains(app, store: store) ?? (activeCustomCategory.map { categoryStore.contains(app, in: $0) } ?? false)
         }
-        return matchingApps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let docs = descriptionIndex.documents(for: allowed, note: { store.note(for: $0.path) },
+                                              language: preferences.language.resolvedIdentifier(),
+                                              includeDescriptions: preferences.searchDescriptionsEnabled)
+        return SearchEngine.search(docs, query: query, scope: scope)
     }
     private var selectedApp: AppEntry? { library.apps.first { $0.id == selection } }
 
@@ -141,6 +145,7 @@ struct ManagerView: View {
         }
         .onChange(of: filter) { _, _ in
             query = ""
+            scope = .all
             guard !isMonitorPage else { return }
             if let pendingSelection, filtered.contains(where: { $0.id == pendingSelection }) {
                 selection = pendingSelection
@@ -150,9 +155,13 @@ struct ManagerView: View {
                 selection = filtered.first?.id
             }
         }
-        .onChange(of: query) { _, _ in reconcileSelection() }
+        .onChange(of: query) { _, newValue in
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { scope = .all }
+            reconcileSelection()
+        }
         .onChange(of: store.notes) { _, _ in reconcileSelection() }
         .onChange(of: library.apps) { _, _ in reconcileSelection() }
+        .onChange(of: descriptionIndex.revision) { _, _ in reconcileSelection() }
         .onChange(of: categoryStore.memberships) { _, _ in reconcileSelection() }
         .onChange(of: categoryStore.categories) { _, _ in
             if !isMonitorPage && activeFilter == nil && activeCustomCategory == nil { filter = LibraryFilter.all.rawValue }
@@ -221,10 +230,14 @@ struct ManagerView: View {
                 Section(preferences.text("category.title")) {
                     ForEach(categoryStore.categories) { category in customCategoryRow(category) }
                     Button { beginNewCategory() } label: {
-                        Label(preferences.text("category.new"), systemImage: "plus")
+                        Label {
+                            Text(preferences.text("category.new"))
+                        } icon: {
+                            Image(systemName: "plus").foregroundStyle(.secondary)
+                        }
                     }
                     .buttonStyle(QuietPressButtonStyle(cornerRadius: 6))
-                    .foregroundStyle(.secondary).padding(.vertical, 4)
+                    .padding(.vertical, 4)
                     .accessibilityIdentifier("category.new")
                 }
             }
@@ -290,8 +303,11 @@ struct ManagerView: View {
 
     private func customCategoryRow(_ category: CustomAppCategory) -> some View {
         return HStack {
-            Image(systemName: "folder").foregroundStyle(.secondary)
-            Text(category.name).lineLimit(1)
+            Label {
+                Text(category.name).lineLimit(1)
+            } icon: {
+                Image(systemName: "folder").foregroundStyle(.secondary)
+            }
             Spacer(minLength: 4)
             CountBadge(count: categoryStore.apps(in: category, from: library.apps).count)
         }
@@ -334,31 +350,33 @@ struct ManagerView: View {
                     }
                     .buttonStyle(.borderless).font(.callout)
                 }
-                SearchField(text: $query, prompt: preferences.text("search.placeholder"))
+                SearchField(text: $query, prompt: preferences.text("search.placeholder"),
+                            scope: $scope, index: descriptionIndex, prefetcher: descriptionPrefetcher)
             }
             .padding(16)
             Divider()
             List(selection: $selection) {
-                ForEach(filtered) { app in
-                    SidebarRow(app: app, note: store.note(for: app.path),
-                               suggestion: suggestionStore.suggestion(for: app.path))
+                ForEach(filtered) { result in
+                    SidebarRow(app: result.app, note: store.note(for: result.app.path),
+                               suggestion: suggestionStore.suggestion(for: result.app.path),
+                               result: result)
                         .listRowSeparator(.hidden)
-                        .tag(app.id)
+                        .tag(result.id)
                         .contextMenu {
-                            if app.origin == .manual {
-                                Button(preferences.text("info.viewStore")) { app.open() }
-                                Button(preferences.text("import.remove")) { removeImport(app) }
+                            if result.app.origin == .manual {
+                                Button(preferences.text("info.viewStore")) { result.app.open() }
+                                Button(preferences.text("import.remove")) { removeImport(result.app) }
                             } else {
-                                Button(preferences.text("detail.open")) { app.open() }
-                                Button(preferences.text("detail.reveal")) { app.reveal() }
+                                Button(preferences.text("detail.open")) { result.app.open() }
+                                Button(preferences.text("detail.reveal")) { result.app.reveal() }
                             }
                             Divider()
                             Menu(preferences.text("category.addTo")) {
-                                CategoryMembershipItems(app: app, store: categoryStore) { beginNewCategory(including: app) }
+                                CategoryMembershipItems(app: result.app, store: categoryStore) { beginNewCategory(including: result.app) }
                             }
                             if let category = activeCustomCategory {
                                 Button(preferences.text("category.remove")) {
-                                    categoryStore.setMembership(app, in: category, included: false)
+                                    categoryStore.setMembership(result.app, in: category, included: false)
                                 }
                             }
                         }
@@ -382,11 +400,10 @@ struct ManagerView: View {
 
     @ViewBuilder private var listEmptyState: some View {
         VStack(spacing: 12) {
-            if !query.isEmpty {
-                EmptyState(symbol: "magnifyingglass", title: preferences.text("search.noResults"),
-                           message: preferences.text("search.tryAgain"), compact: true)
-                Button(preferences.text("search.clear")) { query = "" }
-                    .buttonStyle(AppActionStyle())
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                SearchEmptyStateView(scope: scope, apps: library.apps, index: descriptionIndex,
+                                     prefetcher: descriptionPrefetcher, compact: true,
+                                     onResetScope: { scope = .all })
             } else if activeFilter == .manual {
                 EmptyState(symbol: "square.and.arrow.down", title: preferences.text("import.empty"),
                            message: preferences.text("import.empty.help"), compact: true)
@@ -459,6 +476,12 @@ struct ManagerBottomBar: View {
     let apps: [AppEntry]
     let onReload: () -> Void
 
+    private var statusText: String? {
+        if isScanning { return preferences.text("library.scanning") }
+        if progress.found > 0 { return preferences.text("fetch.found", progress.found) }
+        return nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if progress.isRunning {
@@ -477,27 +500,35 @@ struct ManagerBottomBar: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
             } else {
-                HStack {
+                // Status lives inside the fixed-height button row so scanning never resizes
+                // the bar or shifts the list and controls.
+                HStack(spacing: 4) {
                     Button {
                         Task { await DescriptionFetcher.shared.fetchAll(apps: apps, progress: progress) }
                     } label: {
                         Label(preferences.text("fetch.action"), systemImage: "text.badge.plus")
                     }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Color.primary)
                     .help(preferences.text("fetch.help")).disabled(apps.isEmpty || isScanning)
-                    Spacer(minLength: 4)
+                    .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 2)
+                    if let statusText {
+                        Text(statusText)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
+                            .help(statusText)
+                            .accessibilityLabel(statusText)
+                    }
                     Button(action: onReload) {
                         Label(preferences.text("library.scan"), systemImage: "arrow.clockwise")
                             .labelStyle(.iconOnly)
                     }
-                    .buttonStyle(IconButtonStyle())
+                    .buttonStyle(IconButtonStyle(dimsWhenDisabled: false))
                     .help(preferences.text("library.scan")).disabled(isScanning)
                 }
                 .buttonStyle(.borderless).font(.callout)
-                if isScanning {
-                    Text(preferences.text("library.scanning")).font(.caption).foregroundStyle(.secondary)
-                } else if progress.found > 0 {
-                    Text(preferences.text("fetch.found", progress.found)).font(.caption).foregroundStyle(.secondary)
-                }
+                .frame(height: 30)
             }
         }
         .padding(14)
@@ -589,15 +620,14 @@ struct SidebarRow: View {
     let app: AppEntry
     let note: String
     let suggestion: AppSuggestion?
+    var result: SearchResult? = nil
 
     var body: some View {
         HStack(spacing: 10) {
             AppIcon(app: app, size: 34)
             VStack(alignment: .leading, spacing: 4) {
-                Text(app.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(note.isEmpty ? (suggestion?.text ?? preferences.text("detail.noNote")) : note)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).frame(height: 15, alignment: .top)
+                nameText
+                subtitle
             }
             Spacer(minLength: 0)
             if !note.isEmpty {
@@ -607,5 +637,33 @@ struct SidebarRow: View {
         .padding(.vertical, 7)
         .help(app.name)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(matchSources)
+    }
+
+    @ViewBuilder private var nameText: some View {
+        if let result {
+            HighlightedText(app.name, terms: result.matchedName ? result.nameMatchedTerms : [],
+                            font: .system(size: 13, weight: .medium))
+                .lineLimit(1)
+        } else {
+            Text(app.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if let result {
+            SearchResultSubtitle(result: result, note: note, suggestion: suggestion,
+                                 font: .caption, lineLimit: 1)
+                .frame(height: 15, alignment: .top)
+        } else {
+            Text(note.isEmpty ? (suggestion?.text ?? preferences.text("detail.noNote")) : note)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).frame(height: 15, alignment: .top)
+        }
+    }
+
+    private var matchSources: String {
+        guard let result else { return "" }
+        return SearchResultPresentation.matchSources(for: result, preferences: preferences)
     }
 }

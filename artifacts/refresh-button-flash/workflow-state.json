@@ -1,0 +1,172 @@
+{
+  "version": "1.3",
+  "task_id": "REFRESH-20270101-002",
+  "task_slug": "refresh-button-flash",
+  "run_mode": "auto",
+  "runtime_mode": "ide",
+  "size_class": "small",
+  "current_stage": "SOLO",
+  "last_event": "workflow_completed",
+  "next_target": "main",
+  "last_error": null,
+  "workspace_root": "/Users/kingsley/Documents/code/swift/app-notes",
+  "artifacts_dir": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/refresh-button-flash",
+  "created_at": "2027-01-01T09:53:48+08:00",
+  "updated_at": "2027-01-01T16:00:14+08:00",
+  "project_config": {
+    "name": "AppNotes",
+    "default_branch": "main",
+    "coding_standards": "Swift 5 / SwiftUI / AppKit"
+  },
+  "stages": {
+    "SOLO": {
+      "status": "completed",
+      "executor": "solo-developer",
+      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/refresh-button-flash/01-solo/solo-report.md",
+      "artifact_http": null,
+      "review_result": "self_review_passed",
+      "review_comment": "SOLO 自查：真实根因经 UIReview 专项检查修复前复现、修复后通过；build/test/相关 UIReview 与真实安装启动、用户数据校验均通过，无独立角色审查。",
+      "retry_count": 0,
+      "started_at": "2027-01-01T09:53:48+08:00",
+      "completed_at": "2027-01-01T16:00:14+08:00",
+      "self_check": {
+        "build": "passed: SDKROOT=/Applications/Xcode-26.3.0.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ./build.sh",
+        "unit_tests": "passed: SDKROOT=... zsh test.sh（全部既有测试与 plist 校验通过）",
+        "ui_review_bottom_bar": "passed: UIReview --bottom-bar-only zh/en × light/dark 四组合；扫描前/中/后列表与按钮 frame 不变、禁用语义保留且按钮像素 max diff ≤1、内联状态反馈可见、重复点击计数=1、found 文案稳定",
+        "ui_review_regressions": "passed: UIReview --search-only / --sidebar-only / --appearance-only",
+        "baseline_reproduction": "passed: 修复前 --bottom-bar-only 失败：app list frame (195,149,300,492) -> (195,149,300,469)，23pt 跳动",
+        "full_ui_review": "not-run: 干净 HEAD 既有 sidebar click 基线失败，非本次引入，未扩大范围",
+        "installed_app": "passed: backup /tmp/AppNotes-backup-refresh-button-flash/AppNotes.app; /Applications/AppNotes.app sha256 7612e8bab0366da293adb8eb8b983ef385f5fc2688420622eb2a3e5b1affd4ed; PID 97291; 窗口 8936 截图 /tmp/appnotes-real-manager.png",
+        "user_data": "passed: 替换/启动前后 ~/Library/Application Support/AppNotes 9 文件 SHA-256 一致（旧进程退出自身 flush 后为基线）",
+        "whitelist": "passed: Sources/Views.swift, Sources/Components.swift, Sources/Models.swift, Tests/UIReview.swift, artifacts/knowledge/refresh-button-flash.md"
+      }
+    },
+    "TASK-01": {
+      "status": "skipped",
+      "executor": "main",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-02": {
+      "status": "skipped",
+      "executor": "architect",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "execution_plan_path": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-03": {
+      "status": "skipped",
+      "executor": "developer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "parallel_tasks_summary": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "CODE-REVIEW": {
+      "status": "skipped",
+      "executor": "code-reviewer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-04": {
+      "status": "skipped",
+      "executor": "test-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-05": {
+      "status": "skipped",
+      "executor": "knowledge-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    }
+  },
+  "decisions": [
+    {
+      "kind": "size_classification",
+      "stage": "PHASE-0",
+      "size_class": "small",
+      "reason": "单文件侧边栏底栏刷新状态视觉闪烁，改动局部、低风险",
+      "timestamp": "2027-01-01T09:53:48+08:00"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "SOLO",
+      "role": "solo-developer",
+      "agent_type": "devflow-solo-developer",
+      "agent_id": "a69e31dd5d26601cf",
+      "timestamp": "2027-01-01T09:56:32+08:00"
+    },
+    {
+      "kind": "solo_fix",
+      "stage": "SOLO",
+      "reason": "真实根因：底栏条件状态行导致扫描时栏高+23pt并顶动按钮行；按钮 .disabled 触发图标/文字瞬态灰化与 hover 清除。修复：状态文案移入固定 30pt 按钮行内，底栏保持 58pt；刷新按钮 IconButtonStyle(dimsWhenDisabled:false)，获取简介按钮外层 foregroundStyle 保持禁用外观稳定，.disabled 语义与 AppLibrary 防重复保留。"
+    },
+    {
+      "kind": "verification_mode",
+      "stage": "SOLO",
+      "reason": "新增 UIReview --bottom-bar-only，AppLibrary 可选 scanner 注入 500ms 慢扫描以确定性抓取扫描前/中/后 frame 与像素；修复前稳定失败，修复后中英明暗四组合通过；另跑 --search-only/--sidebar-only/--appearance-only 回归通过。"
+    },
+    {
+      "kind": "installed_app_updated",
+      "stage": "SOLO",
+      "reason": "ditto 备份旧 AppNotes 并替换 /Applications/AppNotes.app，二进制 SHA-256 与 Build 一致；启动新 PID 97291，真实窗口截图确认；替换/启动前后用户数据 9 文件 SHA-256 一致。"
+    }
+  ],
+  "summary": {
+    "status": "completed",
+    "report_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/refresh-button-flash/workflow-summary.md",
+    "completed_at": "2027-01-01T16:00:14+08:00"
+  },
+  "rules_loaded": {
+    "solo-developer": [
+      "global",
+      "developer",
+      "knowledge-engineer",
+      "lang-golang",
+      "sql-standard"
+    ]
+  }
+}

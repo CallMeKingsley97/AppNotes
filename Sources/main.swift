@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftUI
 import Carbon.HIToolbox
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, NSMenuDelegate {
@@ -22,10 +23,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var hudMenuItem = NSMenuItem()
     private let monitor = PriceMonitorStore.shared
     private var statusMenuOpen = false
+    private var cancellables = Set<AnyCancellable>()
+    private var lastSearchLanguage: String = ""
+    private var lastSearchDescriptionsEnabled: Bool = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         library.additionalApps = { ManualImportStore.shared.entries }
         library.refresh()
+        AppDetailsStore.shared.onDetailsFetched = { details in
+            DescriptionIndex.shared.upsert(details: details)
+        }
+        lastSearchLanguage = preferences.language.resolvedIdentifier()
+        lastSearchDescriptionsEnabled = preferences.searchDescriptionsEnabled
+        library.$apps.dropFirst().sink { _ in
+            Task { @MainActor in DescriptionPrefetcher.shared.schedule() }
+        }.store(in: &cancellables)
         NSApp.setActivationPolicy(.regular)
         NSApp.appearance = preferences.appearance.nativeAppearance
         setupStatusItem()
@@ -52,9 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationWillTerminate(_ notification: Notification) {
         monitor.stop()
+        DescriptionPrefetcher.shared.cancel()
         NotesStore.shared.flush()
         SuggestionStore.shared.flush()
         AppDetailsStore.shared.flush()
+        DescriptionIndex.shared.flush()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -228,6 +242,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             hudTimer?.invalidate()
             hudPanel?.orderOut(nil)
             hudPanel = nil
+        }
+        let language = preferences.language.resolvedIdentifier()
+        if language != lastSearchLanguage {
+            lastSearchLanguage = language
+            DescriptionPrefetcher.shared.schedule()
+        }
+        let enabled = preferences.searchDescriptionsEnabled
+        if enabled != lastSearchDescriptionsEnabled {
+            lastSearchDescriptionsEnabled = enabled
+            DescriptionPrefetcher.shared.setEnabled(enabled)
         }
         preferences.objectWillChange.send()
     }

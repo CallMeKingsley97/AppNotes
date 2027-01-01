@@ -23,13 +23,23 @@ private actor CountingLoader: AppDetailsLoading {
     var fail = false
     var delay = false
     var partial = false
+    var emptyDescription = false
     func setFailure(_ value: Bool) { fail = value }
     func setDelay(_ value: Bool) { delay = value }
     func setPartial(_ value: Bool) { partial = value }
+    func setEmptyDescription(_ value: Bool) { emptyDescription = value }
     func fetch(app: AppEntry, country: String, language: String) async throws -> AppDetails {
         calls += 1
         if delay { try await Task.sleep(for: .seconds(5)) }
         if fail { throw URLError(.notConnectedToInternet) }
+        if emptyDescription {
+            let listing = try DetailsFixtures.listing(for: app, language: language)
+            var raw = try JSONSerialization.jsonObject(with: JSONEncoder().encode(listing)) as! [String: Any]
+            raw["description"] = "   \n"
+            let emptyListing = try JSONDecoder().decode(StoreListing.self, from: JSONSerialization.data(withJSONObject: raw))
+            return AppDetails(listing: emptyListing, country: country, language: language, fetchedAt: Date(),
+                              page: nil, schemaVersion: AppDetails.currentSchemaVersion)
+        }
         if partial {
             return AppDetails(listing: try DetailsFixtures.listing(for: app, language: language), country: country,
                 language: language, fetchedAt: Date(), page: nil, schemaVersion: AppDetails.currentSchemaVersion)
@@ -196,7 +206,78 @@ struct AppDetailsTests {
         await loader.setPartial(false)
         await store.load(app: app, language: "en", force: true)
         precondition(store.errors[AppDetailsStore.key(for: app, language: "en")] == nil)
-        print("Passed: exact identity matching, full descriptions, bilingual page parsing, purchase availability, region consistency, HTTP failures, cancellation, cache expiry, and persistent cache fallback.")
+
+        // onDetailsFetched: fresh fetch and cache hits with descriptions trigger; failures/cancellation/empty descriptions do not.
+        let callbackDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppNotesDetailsCallback-\(UUID().uuidString)")
+        let callbackLoader = CountingLoader()
+        let callbackStore = AppDetailsStore(directory: callbackDirectory, loader: callbackLoader)
+        var fetchedDetails: [AppDetails] = []
+        callbackStore.onDetailsFetched = { fetchedDetails.append($0) }
+        await callbackStore.load(app: app, language: "zh-Hans")
+        precondition(fetchedDetails.count == 1)
+        precondition(fetchedDetails[0].listing.description?.contains("支持本地保存") == true)
+        precondition(fetchedDetails[0].country == "cn" && fetchedDetails[0].language == "zh-Hans")
+        let callsAfterFresh = await callbackLoader.calls
+        precondition(callsAfterFresh == 1)
+
+        // A cache hit re-delivers the cached snapshot for the description index.
+        await callbackStore.load(app: app, language: "zh-Hans")
+        precondition(fetchedDetails.count == 2)
+        precondition(fetchedDetails[1].listing == fetchedDetails[0].listing)
+        let callsAfterCache = await callbackLoader.calls
+        precondition(callsAfterCache == 1, "Second load must be served from cache")
+
+        // Failure without an existing cached record must not trigger the callback.
+        await callbackLoader.setFailure(true)
+        fetchedDetails.removeAll()
+        await callbackStore.load(app: app, language: "en")
+        precondition(fetchedDetails.isEmpty, "Failed fetch without cache must not trigger onDetailsFetched")
+        precondition(callbackStore.errors[AppDetailsStore.key(for: app, language: "en")] == "info.loadFailed")
+        await callbackLoader.setFailure(false)
+
+        // A listing without a page still triggers the callback because the description is available.
+        let partialDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppNotesDetailsCallbackPartial-\(UUID().uuidString)")
+        let partialLoader = CountingLoader()
+        await partialLoader.setPartial(true)
+        let partialStore = AppDetailsStore(directory: partialDirectory, loader: partialLoader)
+        var partialFetched: [AppDetails] = []
+        partialStore.onDetailsFetched = { partialFetched.append($0) }
+        await partialStore.load(app: app, language: "zh-Hans")
+        precondition(partialFetched.count == 1)
+        precondition(partialFetched[0].page == nil)
+        precondition(partialFetched[0].listing.description?.isEmpty == false)
+
+        // Empty/whitespace descriptions are not forwarded to the description index.
+        let emptyDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppNotesDetailsCallbackEmpty-\(UUID().uuidString)")
+        let emptyLoader = CountingLoader()
+        await emptyLoader.setEmptyDescription(true)
+        let emptyStore = AppDetailsStore(directory: emptyDirectory, loader: emptyLoader)
+        var emptyFetched: [AppDetails] = []
+        emptyStore.onDetailsFetched = { emptyFetched.append($0) }
+        await emptyStore.load(app: app, language: "zh-Hans")
+        precondition(emptyFetched.isEmpty, "Whitespace-only descriptions must not trigger onDetailsFetched")
+        await emptyStore.load(app: app, language: "zh-Hans")
+        precondition(emptyFetched.isEmpty, "Cached whitespace-only descriptions must not trigger onDetailsFetched either")
+
+        // Cancellation must not trigger the callback.
+        let cancelDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppNotesDetailsCallbackCancel-\(UUID().uuidString)")
+        let cancelLoader = CountingLoader()
+        await cancelLoader.setDelay(true)
+        let cancelStore = AppDetailsStore(directory: cancelDirectory, loader: cancelLoader)
+        var cancelFetched: [AppDetails] = []
+        cancelStore.onDetailsFetched = { cancelFetched.append($0) }
+        let cancelTask = Task { await cancelStore.load(app: app, language: "zh-Hans") }
+        try await Task.sleep(for: .milliseconds(50))
+        cancelTask.cancel()
+        await cancelTask.value
+        precondition(cancelFetched.isEmpty, "Cancelled loads must not trigger onDetailsFetched")
+        await cancelLoader.setDelay(false)
+
+        print("Passed: exact identity matching, full descriptions, bilingual page parsing, purchase availability, region consistency, HTTP failures, cancellation, cache expiry, persistent cache fallback, and onDetailsFetched callback.")
 
         if CommandLine.arguments.contains("--live") {
             let live = AppStoreDetailsClient()

@@ -1,6 +1,6 @@
 "app.title" = "App Notes";
 "menu.manager" = "Manage Notes…";
-"menu.search" = "Search Notes";
+"menu.search" = "Search Apps";
 "menu.fetch" = "Find App Descriptions…";
 "menu.quit" = "Quit AppNotes";
 "menu.hide" = "Hide AppNotes";
@@ -30,7 +30,7 @@
 "settings.behavior" = "Quick Access";
 "settings.hud" = "Show notes when switching apps";
 "settings.hud.help" = "Briefly display your note when an app becomes active.";
-"settings.shortcut" = "Search from anywhere";
+"settings.shortcut" = "Search apps from anywhere";
 "settings.saved" = "Preferences are saved automatically.";
 "library.title" = "Library";
 "library.all" = "All Apps";
@@ -44,9 +44,9 @@
 "library.list" = "Applications";
 "library.scan" = "Rescan Applications";
 "library.scanning" = "Scanning applications…";
-"search.placeholder" = "Search apps or notes";
+"search.placeholder" = "Search apps, notes, or descriptions";
 "search.noResults" = "No Results";
-"search.tryAgain" = "Try a different app name or a word from your notes.";
+"search.tryAgain" = "Try a different app name or a word from your notes or descriptions.";
 "search.clear" = "Clear Search";
 "library.empty" = "No Apps Yet";
 "library.empty.help" = "Installed apps will appear here after a scan.";
@@ -94,7 +94,7 @@
 "search.open" = "Open";
 "search.close" = "Close";
 "search.empty" = "Your Apps, One Shortcut Away";
-"search.empty.help" = "Search by app name, or add notes to see them here.";
+"search.empty.help" = "Search by app name, or words from your notes and descriptions.";
 "hud.note" = "APP NOTE";
 "info.section" = "App Details";
 "info.overview" = "Overview";
@@ -165,8 +165,8 @@
 "category.save" = "Save";
 "category.empty" = "No Apps in This Category";
 "category.emptyHelp" = "Click Manage Apps to add installed apps to this category.";
-"category.search" = "Search installed apps";
-"category.searchHelp" = "Try another name, or clear the search to see all apps.";
+"category.search" = "Search apps, notes, or descriptions";
+"category.searchHelp" = "Try another word, or clear the search to see all apps.";
 "category.selectedCount" = "%ld apps selected";
 "category.error" = "Couldn’t Update Categories";
 "category.saveFailed" = "The category couldn’t be saved. Your changes haven’t been applied. Check disk space and file permissions, then try again.";
@@ -314,3 +314,37 @@
 "monitor.unfollow.confirm" = "Price checks for this app will stop. Existing reminders will remain. You can undo this from the bottom of the list.";
 "monitor.scope.title" = "What to watch";
 "info.pageUnavailable" = "Store details could not be refreshed. Any previous purchases, compatibility and updates are retained; try again later.";
+
+/* Search scopes, matching and description index */
+"search.scope.all" = "All";
+"search.scope.name" = "Name";
+"search.scope.note" = "Note";
+"search.scope.description" = "Description";
+"search.scope.menu" = "Search scope";
+"search.source.description" = "Description";
+"search.match.name" = "Matches name";
+"search.match.identifier" = "Matches identifier";
+"search.match.note" = "Matches note";
+"search.match.description" = "Matches description";
+"search.match.separator" = ", ";
+"search.index.disabled" = "Description search is off";
+"search.index.progress" = "Fetching store descriptions %ld/%ld…";
+"search.index.idle" = "%ld descriptions cached";
+"search.index.failed" = "Some descriptions couldn’t be fetched";
+"search.index.retry" = "Retry Descriptions";
+"search.index.notice" = "Some store descriptions haven’t been fetched yet";
+"search.index.notice.help" = "Fetch them to search by description. Name and note search keep working.";
+"search.index.fetch" = "Fetch Store Descriptions";
+"search.index.fetching.help" = "Results appear as descriptions arrive.";
+"search.index.error.rate" = "The store is limiting requests. Try again later.";
+"search.index.error.network" = "Couldn’t reach the App Store. Saved descriptions are kept.";
+"search.index.error.failed" = "Some descriptions couldn’t be fetched. Try again later.";
+"search.noResults.scope" = "No Results in This Scope";
+"search.noResults.scope.help" = "Try All, or check your search terms.";
+"search.scope.switchAll" = "Search All";
+"search.noResults.descriptionOff" = "Description search is off. You can enable it in Settings.";
+"settings.search" = "Search";
+"settings.search.description" = "Search App Store descriptions";
+"settings.search.description.help" = "Fetches App Store descriptions for installed apps in the background by region and language, kept on this Mac for search and snippets. When off, no description requests are made and descriptions aren’t searched.";
+"settings.search.status" = "%ld of %ld apps have descriptions";
+"settings.search.progress" = "Fetching store descriptions %ld/%ld…";

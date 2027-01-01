@@ -8,16 +8,24 @@ struct SearchOverlayView: View {
     @ObservedObject var library = AppLibrary.shared
     let onClose: () -> Void
     var focusSession = 0
+    @ObservedObject var descriptionIndex = DescriptionIndex.shared
+    @ObservedObject var descriptionPrefetcher = DescriptionPrefetcher.shared
     @State private var query = ""
+    @State private var scope: SearchScope = .all
     @State private var highlighted = 0
     @State private var keyboardNavigation = false
     @FocusState private var isFocused: Bool
 
-    private var results: [AppEntry] {
+    private var results: [SearchResult] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Array(library.apps.filter {
-            term.isEmpty ? !store.note(for: $0.path).isEmpty : $0.matches(term, note: store.note(for: $0.path))
-        }.prefix(40))
+        let docs = descriptionIndex.documents(for: library.apps, note: { store.note(for: $0.path) },
+                                              language: preferences.language.resolvedIdentifier(),
+                                              includeDescriptions: preferences.searchDescriptionsEnabled)
+        if term.isEmpty {
+            let withNotes = docs.filter { !$0.note.isEmpty }
+            return Array(SearchEngine.search(withNotes, query: "", scope: .all).prefix(40))
+        }
+        return SearchEngine.search(docs, query: term, scope: scope, limit: 40)
     }
 
     var body: some View {
@@ -28,6 +36,7 @@ struct SearchOverlayView: View {
                     .textFieldStyle(.plain).font(.title2)
                     .focused($isFocused).onSubmit { openHighlighted() }
                     .accessibilityLabel(preferences.text("search.placeholder"))
+                SearchScopeMenu(scope: $scope, index: descriptionIndex, prefetcher: descriptionPrefetcher)
                 Button(action: onClose) {
                     Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.tertiary)
                 }
@@ -37,10 +46,16 @@ struct SearchOverlayView: View {
             .padding(PageStyle.inset)
             Divider()
             if results.isEmpty {
-                EmptyState(symbol: query.isEmpty ? "note.text" : "magnifyingglass",
-                           title: preferences.text(query.isEmpty ? "search.empty" : "search.noResults"),
-                           message: preferences.text(query.isEmpty ? "search.empty.help" : "search.tryAgain"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    EmptyState(symbol: "note.text", title: preferences.text("search.empty"),
+                               message: preferences.text("search.empty.help"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    SearchEmptyStateView(scope: scope, apps: library.apps, index: descriptionIndex,
+                                         prefetcher: descriptionPrefetcher, compact: false,
+                                         onResetScope: { scope = .all })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(preferences.text(query.isEmpty ? "search.saved" : "search.results"))
@@ -49,8 +64,9 @@ struct SearchOverlayView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(spacing: 3) {
-                                ForEach(Array(results.enumerated()), id: \.element.id) { index, app in
-                                    ResultRow(app: app, note: store.note(for: app.path), isHighlighted: index == highlighted) {
+                                ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                                    ResultRow(app: result.app, note: store.note(for: result.app.path),
+                                              result: result, isHighlighted: index == highlighted) {
                                         highlighted = index
                                         openHighlighted()
                                     }
@@ -93,9 +109,16 @@ struct SearchOverlayView: View {
         .onAppear {
             library.scanIfNeeded()
             isFocused = true
+            scope = .all
         }
-        .onChange(of: focusSession) { _, _ in isFocused = true }
-        .onChange(of: query) { _, _ in highlighted = 0 }
+        .onChange(of: focusSession) { _, _ in
+            isFocused = true
+            scope = .all
+        }
+        .onChange(of: query) { _, newValue in
+            highlighted = 0
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { scope = .all }
+        }
         .onChange(of: results.map(\.id)) { _, _ in highlighted = min(highlighted, max(results.count - 1, 0)) }
         .onExitCommand(perform: onClose)
         .onMoveCommand { direction in
@@ -113,7 +136,7 @@ struct SearchOverlayView: View {
 
     private func openHighlighted() {
         guard results.indices.contains(highlighted) else { return }
-        let app = results[highlighted]
+        let app = results[highlighted].app
         onClose()
         app.open()
     }
@@ -123,6 +146,7 @@ struct ResultRow: View {
     @EnvironmentObject private var preferences: AppPreferences
     let app: AppEntry
     let note: String
+    var result: SearchResult? = nil
     let isHighlighted: Bool
     let action: () -> Void
     @State private var isHovered = false
@@ -132,9 +156,8 @@ struct ResultRow: View {
             HStack(spacing: 12) {
                 AppIcon(app: app, size: 36)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(app.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                    Text(note.isEmpty ? preferences.text("detail.noNote") : note)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    nameText
+                    subtitle
                 }
                 Spacer(minLength: 0)
                 if isHighlighted {
@@ -149,6 +172,31 @@ struct ResultRow: View {
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+        .accessibilityValue(matchSources)
+    }
+
+    @ViewBuilder private var nameText: some View {
+        if let result {
+            HighlightedText(app.name, terms: result.matchedName ? result.nameMatchedTerms : [],
+                            font: .system(size: 14, weight: .medium))
+                .lineLimit(1)
+        } else {
+            Text(app.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if let result {
+            SearchResultSubtitle(result: result, note: note, suggestion: nil, font: .caption, lineLimit: 1)
+        } else {
+            Text(note.isEmpty ? preferences.text("detail.noNote") : note)
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    private var matchSources: String {
+        guard let result else { return "" }
+        return SearchResultPresentation.matchSources(for: result, preferences: preferences)
     }
 }
 

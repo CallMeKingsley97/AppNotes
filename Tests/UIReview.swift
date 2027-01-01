@@ -3,9 +3,16 @@ import SwiftUI
 
 private final class ReviewDefaults: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
+    override func object(forKey key: String) -> Any? { values[key] }
     override func string(forKey key: String) -> String? { values[key] as? String }
     override func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+// Offline client so UIReview never reaches the network or the real description index.
+private actor ReviewDescriptionClient: DescriptionLookupLoading {
+    func fetchBatch(ids: [Int64], country: String, language: String) async throws -> [DescriptionLookupHit] { [] }
+    func fetchBundle(bundleID: String, country: String, language: String) async throws -> DescriptionLookupHit? { nil }
 }
 
 private final class AppearanceState {
@@ -22,6 +29,89 @@ private struct AppearanceProbe: NSViewRepresentable {
 
 private struct AppearanceFailure: Error, CustomStringConvertible {
     let description: String
+}
+
+private final class ScanCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func increment() {
+        lock.lock()
+        value += 1
+        lock.unlock()
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func reset() {
+        lock.lock()
+        value = 0
+        lock.unlock()
+    }
+}
+
+private struct BottomBarControls {
+    let table: NSTableView
+    let fetch: NSButton
+    let refresh: NSButton
+    let tableFrame: NSRect
+    let fetchFrame: NSRect
+    let refreshFrame: NSRect
+    let fetchEnabled: Bool
+    let refreshEnabled: Bool
+}
+
+private struct BottomBarSnapshot {
+    let image: NSBitmapImageRep
+    let controls: BottomBarControls
+    let fetchPixels: [UInt8]
+    let refreshPixels: [UInt8]
+    let statusInk: Int
+}
+
+/// Instantiates the shared search components (new SearchField signature, scope menu, highlight,
+/// description snippet, result subtitle and empty states) for visual/compile coverage.
+private struct SearchComponentsPreview: View {
+    @EnvironmentObject private var preferences: AppPreferences
+    let apps: [AppEntry]
+    @ObservedObject var index: DescriptionIndex
+    @ObservedObject var prefetcher: DescriptionPrefetcher
+
+    private var descriptionResult: SearchResult? {
+        let text = "支持 OCR 文字识别与团队协作"
+        let document = SearchDocument(app: apps[1], note: "", description: text,
+                                      normalizedDescription: SearchEngine.normalize(text))
+        return SearchEngine.search([document], query: "OCR", scope: .all).first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SearchField(text: .constant("OCR"), prompt: preferences.text("search.placeholder"),
+                        scope: .constant(.description), index: index, prefetcher: prefetcher)
+            SearchField(text: .constant(""), prompt: preferences.text("search.placeholder"),
+                        scope: .constant(.all), index: index, prefetcher: prefetcher)
+            HighlightedText("支持 OCR 文字识别与团队协作", terms: ["OCR"], font: .callout)
+                .lineLimit(1)
+            DescriptionSnippetLabel(snippet: "…支持 OCR 文字识别与团队协作…", terms: ["OCR"])
+            if let result = descriptionResult {
+                VStack(alignment: .leading, spacing: 4) {
+                    HighlightedText(result.app.name, terms: result.matchedName ? result.nameMatchedTerms : [])
+                    SearchResultSubtitle(result: result, note: "")
+                }
+            }
+            SearchEmptyStateView(scope: .description, apps: apps, index: index, prefetcher: prefetcher,
+                                 compact: true, onResetScope: {})
+            SearchEmptyStateView(scope: .all, apps: apps, index: index, prefetcher: prefetcher,
+                                 compact: true, onResetScope: {})
+        }
+        .padding(20)
+        .frame(width: 560, height: 460, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
 }
 
 @main
@@ -83,6 +173,20 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                      version: "1.0", appStoreID: nil, storefrontCountryCode: nil)
         ]
         let library = AppLibrary(apps: apps)
+        // Keep description search and prefetching isolated in a temp directory with an offline client.
+        let descriptionIndex = DescriptionIndex(directory: dataDirectory.appendingPathComponent("search-descriptions"))
+        let descriptionPrefetcher = DescriptionPrefetcher(index: descriptionIndex, preferences: preferences,
+                                                          client: ReviewDescriptionClient(),
+                                                          appsProvider: { apps }, now: Date.init)
+        let seedDate = Date()
+        precondition(descriptionIndex.upsert(identity: "track:409201541", trackId: 409201541,
+                                             bundleID: "com.apple.iWork.Pages", country: "us", language: "en",
+                                             description: "Create beautiful documents, OCR text recognition, and collaborate with your team.",
+                                             fetchedAt: seedDate))
+        precondition(descriptionIndex.upsert(identity: "track:409201541", trackId: 409201541,
+                                             bundleID: "com.apple.iWork.Pages", country: "us", language: "zh-Hans",
+                                             description: "创建精美文档，支持 OCR 文字识别与团队协作。",
+                                             fetchedAt: seedDate))
         categories.setMembership(apps[3], in: network, included: true)
         categories.setMembership(apps[4], in: network, included: true)
         let originalNote = "项目灵感与日常记录。\nCapture ideas, checklists, and things worth remembering.\n⌘N — 新建备忘录"
@@ -92,17 +196,134 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                                       source: "appstore", title: "Pages", seller: "Apple", score: 1,
                                       appStoreID: 409201541), for: apps[1].path)
         suggestions.flush()
+        if CommandLine.arguments.contains("--bottom-bar-only") {
+            NSApp.activate(ignoringOtherApps: true)
+            let scanCounter = ScanCounter()
+            let bottomBarLibrary = AppLibrary(apps: apps, scanner: {
+                scanCounter.increment()
+                Thread.sleep(forTimeInterval: 0.5)
+                return apps
+            })
+            for (language, appearance) in [(AppLanguage.chinese, AppAppearance.light),
+                                           (AppLanguage.english, AppAppearance.light),
+                                           (AppLanguage.chinese, AppAppearance.dark),
+                                           (AppLanguage.english, AppAppearance.dark)] {
+                preferences.language = language
+                preferences.appearance = appearance
+                NSApp.appearance = appearance.nativeAppearance
+                let barWindow = window(AppRoot(preferences: preferences) {
+                    ManagerView(store: notes, suggestionStore: suggestions, library: bottomBarLibrary,
+                                detailsStore: detailsStore, categoryStore: categories, imports: imports,
+                                monitor: monitor, monitorNavigation: MonitorNavigation(),
+                                descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                onSettings: {}, onSearch: {})
+                }, size: NSSize(width: 1080, height: 700), manager: true)
+                barWindow.makeKeyAndOrderFront(nil)
+                try await verifyBottomBarRefresh(window: barWindow, library: bottomBarLibrary,
+                                                 counter: scanCounter, apps: apps, output: output,
+                                                 context: "\(language.rawValue)-\(appearance.rawValue)")
+                barWindow.close()
+            }
+            preferences.appearance = .system
+            NSApp.appearance = nil
+            print("Passed bottom bar-only UI review: refresh keeps layout and control pixels stable while disabled, shows inline feedback and ignores repeat clicks.")
+            print("Review images: \(output.path)")
+            return
+        }
+        if CommandLine.arguments.contains("--search-only") {
+            NSApp.activate(ignoringOtherApps: true)
+            preferences.language = .english
+            let managerWindow = window(AppRoot(preferences: preferences) {
+                ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
+                            categoryStore: categories, imports: imports, monitor: monitor,
+                            monitorNavigation: MonitorNavigation(),
+                            descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            onSettings: {}, onSearch: {})
+            }, size: NSSize(width: 1080, height: 700), manager: true)
+            try await verifySearchFlow(window: managerWindow, preferences: preferences, index: descriptionIndex,
+                                       notes: notes, apps: apps)
+            for language in [AppLanguage.english, .chinese] {
+                preferences.language = language
+                for appearance in [AppAppearance.light, .dark] {
+                    preferences.appearance = appearance
+                    NSApp.appearance = appearance.nativeAppearance
+                    let previewWindow = window(AppRoot(preferences: preferences) {
+                        SearchComponentsPreview(apps: apps, index: descriptionIndex, prefetcher: descriptionPrefetcher)
+                    }, size: NSSize(width: 560, height: 460))
+                    previewWindow.makeKeyAndOrderFront(nil)
+                    try await Task.sleep(for: .milliseconds(200))
+                    let view = previewWindow.contentView!
+                    view.layoutSubtreeIfNeeded()
+                    let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                    view.cacheDisplay(in: view.bounds, to: bitmap)
+                    try bitmap.representation(using: .png, properties: [:])!.write(
+                        to: output.appendingPathComponent("search-components-\(language.rawValue)-\(appearance.rawValue).png"))
+                    previewWindow.close()
+                }
+            }
+            preferences.appearance = .system
+            NSApp.appearance = nil
+            print("Passed search-only UI review: isolated manager description search + search component renders.")
+            print("Review images: \(output.path)")
+            return
+        }
+        if CommandLine.arguments.contains("--sidebar-only") {
+            NSApp.activate(ignoringOtherApps: true)
+            for language in [AppLanguage.chinese, .english] {
+                preferences.language = language
+                for appearance in [AppAppearance.light, .dark] {
+                    preferences.appearance = appearance
+                    NSApp.appearance = appearance.nativeAppearance
+                    let sidebarWindow = window(AppRoot(preferences: preferences) {
+                        ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
+                                    categoryStore: categories, imports: imports, monitor: monitor,
+                                    monitorNavigation: MonitorNavigation(),
+                                    descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                    onSettings: {}, onSearch: {})
+                    }, size: NSSize(width: 1080, height: 700), manager: true)
+                    sidebarWindow.makeKeyAndOrderFront(nil)
+                    try await Task.sleep(for: .milliseconds(400))
+                    let view = sidebarWindow.contentView!
+                    view.layoutSubtreeIfNeeded()
+                    let imageURL = output.appendingPathComponent("sidebar-\(language.rawValue)-\(appearance.rawValue).png")
+                    try captureWindow(sidebarWindow, to: imageURL)
+                    let sidebarOutlines = nativeViews(in: view, as: NSOutlineView.self).filter {
+                        $0.convert($0.bounds, to: view).minX < 1 && $0.numberOfRows == 15
+                    }
+                    guard let sidebar = sidebarOutlines.first,
+                          let rep = NSBitmapImageRep(data: try Data(contentsOf: imageURL)) else {
+                        throw AppearanceFailure(description: "sidebar outline or captured image missing for \(language.rawValue)-\(appearance.rawValue)")
+                    }
+                    try verifySidebarStyle(rep: rep, outline: sidebar, view: view,
+                                           context: "\(language.rawValue)-\(appearance.rawValue)")
+                    if language == .chinese && appearance == .light {
+                        try await verifySidebarInteractions(window: sidebarWindow, outline: sidebar)
+                    }
+                    sidebarWindow.close()
+                }
+            }
+            preferences.appearance = .system
+            NSApp.appearance = nil
+            print("Passed sidebar-only UI review: bilingual light/dark sidebar renders.")
+            print("Review images: \(output.path)")
+            return
+        }
         let windows: [(String, NSWindow)] = [
             ("manager", window(AppRoot(preferences: preferences) {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore, categoryStore: categories,
-                            imports: imports, monitor: monitor, monitorNavigation: MonitorNavigation(), onSettings: {}, onSearch: {})
+                            imports: imports, monitor: monitor, monitorNavigation: MonitorNavigation(),
+                            descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["manager"]!))
             }, size: NSSize(width: 1080, height: 700), manager: true)),
             ("settings", window(AppRoot(preferences: preferences) {
-                SettingsView(monitor: monitor).background(AppearanceProbe(state: appearanceStates["settings"]!))
+                SettingsView(monitor: monitor, descriptionIndex: descriptionIndex,
+                             descriptionPrefetcher: descriptionPrefetcher, library: library)
+                    .background(AppearanceProbe(state: appearanceStates["settings"]!))
             }, size: NSSize(width: 520, height: 620))),
             ("search", window(AppRoot(preferences: preferences) {
-                SearchOverlayView(store: notes, library: library, onClose: {})
+                SearchOverlayView(store: notes, library: library, onClose: {},
+                                  descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher)
                     .background(AppearanceProbe(state: appearanceStates["search"]!))
             }, size: NSSize(width: 580, height: 430), useHostingView: true)),
             ("hud", window(AppRoot(preferences: preferences) {
@@ -116,12 +337,14 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
             ("reminders", window(AppRoot(preferences: preferences) {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
                             categoryStore: categories, imports: imports, monitor: monitor, monitorNavigation: reminderNavigation,
+                            descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
                             onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["reminders"]!))
             }, size: NSSize(width: 1080, height: 700), manager: true)),
             ("watches", window(AppRoot(preferences: preferences) {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
                             categoryStore: categories, imports: imports, monitor: monitor, monitorNavigation: watchNavigation,
+                            descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
                             onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["watches"]!))
             }, size: NSSize(width: 880, height: 580), manager: true))
@@ -140,7 +363,9 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                             let layoutWindow = window(AppRoot(preferences: preferences) {
                                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
                                             categoryStore: categories, imports: imports, monitor: fixture,
-                                            monitorNavigation: MonitorNavigation(), onSettings: {}, onSearch: {})
+                                            monitorNavigation: MonitorNavigation(),
+                                            descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                            onSettings: {}, onSearch: {})
                             }, size: size, manager: true)
                             let scenario = "\(name)-\(language.rawValue)-\(appearance.rawValue)-\(Int(size.width))"
                             try await verifyWindowLayout(window: layoutWindow, scenario: scenario,
@@ -153,6 +378,10 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
             // Layout clicks select fixture events; restore unread state for the behavioral checks below.
             await monitor.markRead(Set(priceFixture.events.filter(\.isUnread).map(\.id)), read: false)
             if CommandLine.arguments.contains("--window-layout-only") { return }
+        }
+        if !CommandLine.arguments.contains("--appearance-only") {
+            try await verifySearchFlow(window: windows[0].1, preferences: preferences, index: descriptionIndex,
+                                       notes: notes, apps: apps)
         }
         if !CommandLine.arguments.contains("--appearance-only") {
             try await verifyCategoryFlow(window: windows[0].1, store: categories, apps: apps)
@@ -180,6 +409,9 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                     window.orderOut(nil)
                 }
                 let fixture = try DetailsFixtures.details(language: language.resolvedIdentifier())
+                var categoryAppsEditor = CategoryAppsEditor(store: categories, library: library, category: network)
+                categoryAppsEditor.descriptionIndex = descriptionIndex
+                categoryAppsEditor.descriptionPrefetcher = descriptionPrefetcher
                 let cardWindows: [(String, NSWindow)] = [
                     ("watch-editor", window(AppRoot(preferences: preferences) {
                         PriceWatchEditor(monitor: monitor, existing: priceFixture.watches[0])
@@ -188,8 +420,11 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                         CategoryEditor(store: categories, including: apps[3])
                     }, size: NSSize(width: 420, height: 250))),
                     ("category-apps", window(AppRoot(preferences: preferences) {
-                        CategoryAppsEditor(store: categories, library: library, category: network)
+                        categoryAppsEditor
                     }, size: NSSize(width: 540, height: 560))),
+                    ("search-components", window(AppRoot(preferences: preferences) {
+                        SearchComponentsPreview(apps: apps, index: descriptionIndex, prefetcher: descriptionPrefetcher)
+                    }, size: NSSize(width: 560, height: 460))),
                     ("information", window(AppRoot(preferences: preferences) {
                         AppInformationCard(app: DetailsFixtures.app, details: fixture,
                                            local: LocalAppDetails(copyright: "© 2026 Example Studio"))
@@ -256,7 +491,9 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                                    transition: "system-restored", output: output)
         let reopenedState = AppearanceState()
         let reopenedWindow = window(AppRoot(preferences: preferences) {
-            SettingsView(monitor: monitor).background(AppearanceProbe(state: reopenedState))
+            SettingsView(monitor: monitor, descriptionIndex: descriptionIndex,
+                         descriptionPrefetcher: descriptionPrefetcher, library: library)
+                .background(AppearanceProbe(state: reopenedState))
         }, size: NSSize(width: 520, height: 620))
         try await verifyAppearance(systemAppearance, windows: [("settings", reopenedWindow)],
                                    states: ["settings": reopenedState], transition: "system-reopened", output: output)
@@ -447,6 +684,76 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
         print("Passed: native watch sheet verifies an app with an offline fixture, saves both scopes and dismisses.")
     }
 
+    @MainActor private func verifySearchFlow(window: NSWindow, preferences: AppPreferences, index: DescriptionIndex,
+                                             notes: NotesStore, apps: [AppEntry]) async throws {
+        let originalLanguage = preferences.language
+        let originalEnabled = preferences.searchDescriptionsEnabled
+        preferences.language = .english
+        preferences.searchDescriptionsEnabled = true
+        window.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(350))
+        guard let split = nativeViews(in: window.contentView!, as: NSSplitView.self).first,
+              split.arrangedSubviews.count == 3,
+              let table = nativeViews(in: split.arrangedSubviews[1], as: NSTableView.self).first,
+              let field = nativeViews(in: split.arrangedSubviews[1], as: NSTextField.self).first(where: \.isEditable) else {
+            throw AppearanceFailure(description: "Manager search UI was not rendered")
+        }
+        guard table.numberOfRows == apps.count else {
+            throw AppearanceFailure(description: "Manager must show all fixture apps before searching, got \(table.numberOfRows)")
+        }
+
+        // Pure engine/index checks use the same isolated index as the window.
+        let docs = index.documents(for: apps, note: { notes.note(for: $0.path) }, language: "en", includeDescriptions: true)
+        let descriptionResults = SearchEngine.search(docs, query: "ocr", scope: .all)
+        precondition(descriptionResults.count == 1, "Only Pages should match the isolated description token")
+        precondition(descriptionResults[0].app.name == "Pages")
+        precondition(descriptionResults[0].matchedDescription && !descriptionResults[0].matchedName)
+        precondition(descriptionResults[0].descriptionSnippet?.contains("OCR") == true)
+        precondition(SearchEngine.search(docs, query: "ocr", scope: .name).isEmpty)
+        precondition(SearchResultPresentation.matchSources(for: descriptionResults[0], preferences: preferences)
+                     == preferences.text("search.match.description"))
+        let noteResult = SearchEngine.search(docs, query: "ideas", scope: .all).first!
+        precondition(noteResult.app.name == "Notes" && noteResult.matchedNote)
+        precondition(SearchResultPresentation.matchSources(for: noteResult, preferences: preferences)
+                     == preferences.text("search.match.note"))
+
+        // Typing a description-only token in the real manager search field filters the list.
+        replaceSearchText(in: window, field: field, with: "ocr")
+        try await Task.sleep(for: .milliseconds(300))
+        guard table.numberOfRows == 1 else {
+            throw AppearanceFailure(description: "Description search in Manager should return Pages only, got \(table.numberOfRows)")
+        }
+
+        // Turning description search off removes description-only matches and shows the disabled state.
+        preferences.searchDescriptionsEnabled = false
+        try await Task.sleep(for: .milliseconds(250))
+        guard table.numberOfRows == 0 else {
+            throw AppearanceFailure(description: "Disabling description search must remove description-only matches, got \(table.numberOfRows)")
+        }
+        replaceSearchText(in: window, field: field, with: "")
+        try await Task.sleep(for: .milliseconds(300))
+        guard table.numberOfRows == apps.count else {
+            throw AppearanceFailure(description: "Clearing the search must restore all fixture apps, got \(table.numberOfRows)")
+        }
+        preferences.searchDescriptionsEnabled = originalEnabled
+        preferences.language = originalLanguage
+        try await Task.sleep(for: .milliseconds(150))
+        precondition(notes.note(for: apps[0].path).contains("Capture ideas"))
+        window.orderOut(nil)
+        print("Passed search UI: SearchField/scope-menu/snippet components, description search via isolated index, switch-off filtering and query clearing.")
+    }
+
+    @MainActor private func replaceSearchText(in window: NSWindow, field: NSTextField, with text: String) {
+        window.makeFirstResponder(field)
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.selectAll(nil)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+        } else {
+            field.stringValue = text
+            field.sendAction(field.action, to: field.target)
+        }
+    }
+
     @MainActor private func verifyCategoryFlow(window: NSWindow, store: CustomCategoryStore, apps: [AppEntry]) async throws {
         window.makeKeyAndOrderFront(nil)
         try await Task.sleep(for: .milliseconds(300))
@@ -498,8 +805,418 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
         print("Passed: native UI creates and selects a category, opens and cancels Manage Apps, and refreshes its app list after membership changes.")
     }
 
+    @MainActor private func verifyBottomBarRefresh(window: NSWindow, library: AppLibrary, counter: ScanCounter,
+                                                   apps: [AppEntry], output: URL, context: String) async throws {
+        window.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(350))
+        counter.reset()
+        let before = try bottomBarSnapshot(in: window)
+        guard before.controls.fetchEnabled, before.controls.refreshEnabled else {
+            throw AppearanceFailure(description: "\(context): bottom bar controls must start enabled")
+        }
+        if before.statusInk > 4 {
+            throw AppearanceFailure(description: "\(context): status slot should be empty before scanning (ink=\(before.statusInk))")
+        }
+        try writeSnapshot(before.image, to: output.appendingPathComponent("bottom-bar-\(context)-before.png"))
+        before.controls.refresh.performClick(nil)
+        guard library.isScanning else {
+            throw AppearanceFailure(description: "\(context): clicking the refresh button did not start scanning")
+        }
+        try await Task.sleep(for: .milliseconds(220))
+        guard library.isScanning else {
+            throw AppearanceFailure(description: "\(context): fixture scan ended before the mid-scan snapshot")
+        }
+        let during = try bottomBarSnapshot(in: window)
+        try writeSnapshot(during.image, to: output.appendingPathComponent("bottom-bar-\(context)-during.png"))
+        try requireSameFrame(during.controls.tableFrame, before.controls.tableFrame,
+                             label: "app list frame", context: context)
+        try requireSameFrame(during.controls.fetchFrame, before.controls.fetchFrame,
+                             label: "fetch button frame", context: context)
+        try requireSameFrame(during.controls.refreshFrame, before.controls.refreshFrame,
+                             label: "refresh button frame", context: context)
+        if during.controls.fetchEnabled || during.controls.refreshEnabled {
+            throw AppearanceFailure(description: "\(context): bottom bar controls must keep disabled semantics while scanning")
+        }
+        let fetchDiff = maxPixelDifference(before.fetchPixels, during.fetchPixels)
+        if fetchDiff > 1 {
+            throw AppearanceFailure(description: "\(context): fetch button appearance changed while scanning (max channel diff \(fetchDiff))")
+        }
+        let refreshDiff = maxPixelDifference(before.refreshPixels, during.refreshPixels)
+        if refreshDiff > 1 {
+            throw AppearanceFailure(description: "\(context): refresh button appearance changed while scanning (max channel diff \(refreshDiff))")
+        }
+        if during.statusInk <= 10 {
+            throw AppearanceFailure(description: "\(context): scanning status feedback is not visible (ink=\(during.statusInk))")
+        }
+        // A second click during scanning must not start another scan.
+        during.controls.refresh.performClick(nil)
+        try await Task.sleep(for: .milliseconds(120))
+        guard counter.count == 1 else {
+            throw AppearanceFailure(description: "\(context): scanning refresh triggered \(counter.count) scans")
+        }
+        while library.isScanning { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(300))
+        let after = try bottomBarSnapshot(in: window)
+        try writeSnapshot(after.image, to: output.appendingPathComponent("bottom-bar-\(context)-after.png"))
+        guard !library.isScanning, counter.count == 1 else {
+            throw AppearanceFailure(description: "\(context): unexpected scan state after completion")
+        }
+        try requireSameFrame(after.controls.tableFrame, before.controls.tableFrame,
+                             label: "app list frame", context: context)
+        try requireSameFrame(after.controls.fetchFrame, before.controls.fetchFrame,
+                             label: "fetch button frame", context: context)
+        try requireSameFrame(after.controls.refreshFrame, before.controls.refreshFrame,
+                             label: "refresh button frame", context: context)
+        guard after.controls.fetchEnabled, after.controls.refreshEnabled else {
+            throw AppearanceFailure(description: "\(context): bottom bar controls must be enabled after scanning")
+        }
+        if maxPixelDifference(before.fetchPixels, after.fetchPixels) > 1 {
+            throw AppearanceFailure(description: "\(context): fetch button appearance changed after scanning")
+        }
+        if maxPixelDifference(before.refreshPixels, after.refreshPixels) > 1 {
+            throw AppearanceFailure(description: "\(context): refresh button appearance changed after scanning")
+        }
+        if after.statusInk > 4 {
+            throw AppearanceFailure(description: "\(context): status slot did not clear after scanning (ink=\(after.statusInk))")
+        }
+        guard after.controls.table.numberOfRows == apps.count else {
+            throw AppearanceFailure(description: "\(context): app list rows changed after scanning: \(after.controls.table.numberOfRows)")
+        }
+        // The found-summary status shares the same fixed-height slot without shifting the bar.
+        let previousFound = FetchProgress.shared.found
+        FetchProgress.shared.found = 3
+        try await Task.sleep(for: .milliseconds(150))
+        let found = try bottomBarSnapshot(in: window)
+        FetchProgress.shared.found = previousFound
+        try requireSameFrame(found.controls.tableFrame, before.controls.tableFrame,
+                             label: "app list frame", context: context)
+        try requireSameFrame(found.controls.fetchFrame, before.controls.fetchFrame,
+                             label: "fetch button frame", context: context)
+        try requireSameFrame(found.controls.refreshFrame, before.controls.refreshFrame,
+                             label: "refresh button frame", context: context)
+        if found.statusInk <= 10 {
+            throw AppearanceFailure(description: "\(context): found status is not visible (ink=\(found.statusInk))")
+        }
+        if maxPixelDifference(before.refreshPixels, found.refreshPixels) > 1 {
+            throw AppearanceFailure(description: "\(context): refresh button appearance changed with found status")
+        }
+        print("Passed bottom bar refresh: \(context); layout/control pixels stable, inline status visible, repeat click ignored.")
+    }
+
+    @MainActor private func bottomBarSnapshot(in window: NSWindow) throws -> BottomBarSnapshot {
+        let view = window.contentView!
+        view.layoutSubtreeIfNeeded()
+        let controls = try bottomBarControls(in: window)
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw AppearanceFailure(description: "Could not capture manager content view")
+        }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return BottomBarSnapshot(
+            image: image,
+            controls: controls,
+            fetchPixels: try pixelCrop(image, rect: controls.fetchFrame, viewSize: view.bounds.size),
+            refreshPixels: try pixelCrop(image, rect: controls.refreshFrame, viewSize: view.bounds.size),
+            statusInk: try statusInk(image, controls: controls, viewSize: view.bounds.size))
+    }
+
+    @MainActor private func bottomBarControls(in window: NSWindow) throws -> BottomBarControls {
+        let view = window.contentView!
+        view.layoutSubtreeIfNeeded()
+        guard let split = nativeViews(in: view, as: NSSplitView.self).first,
+              split.arrangedSubviews.count == 3 else {
+            throw AppearanceFailure(description: "Manager three-column split view was not rendered")
+        }
+        let column = split.arrangedSubviews[1]
+        guard let table = nativeViews(in: column, as: NSTableView.self).first else {
+            throw AppearanceFailure(description: "Manager app list table was not rendered")
+        }
+        let bottomButtons = nativeViews(in: column, as: NSButton.self).filter { button in
+            let frame = button.convert(button.bounds, to: view)
+            return frame.minY >= view.bounds.maxY - 70 && frame.maxY <= view.bounds.maxY + 1
+        }
+        guard bottomButtons.count == 2 else {
+            throw AppearanceFailure(description: "Manager bottom bar should expose fetch and refresh buttons, got \(bottomButtons.count)")
+        }
+        let sorted = bottomButtons.sorted {
+            $0.convert($0.bounds, to: view).minX < $1.convert($1.bounds, to: view).minX
+        }
+        let fetch = sorted[0]
+        let refresh = sorted[1]
+        let fetchFrame = fetch.convert(fetch.bounds, to: view)
+        let refreshFrame = refresh.convert(refresh.bounds, to: view)
+        guard fetchFrame.maxX < refreshFrame.minX else {
+            throw AppearanceFailure(description: "Bottom bar controls overlap: fetch=\(fetchFrame), refresh=\(refreshFrame)")
+        }
+        return BottomBarControls(
+            table: table,
+            fetch: fetch,
+            refresh: refresh,
+            tableFrame: table.convert(table.bounds, to: view),
+            fetchFrame: fetchFrame,
+            refreshFrame: refreshFrame,
+            fetchEnabled: fetch.isEnabled,
+            refreshEnabled: refresh.isEnabled)
+    }
+
+    private func pixelCrop(_ rep: NSBitmapImageRep, rect: NSRect, viewSize: NSSize) throws -> [UInt8] {
+        let scaleX = CGFloat(rep.pixelsWide) / viewSize.width
+        let scaleY = CGFloat(rep.pixelsHigh) / viewSize.height
+        let x0 = max(0, Int(floor(rect.minX * scaleX)))
+        let x1 = min(rep.pixelsWide, Int(ceil(rect.maxX * scaleX)))
+        let y0 = max(0, Int(floor(rect.minY * scaleY)))
+        let y1 = min(rep.pixelsHigh, Int(ceil(rect.maxY * scaleY)))
+        guard x1 > x0, y1 > y0 else {
+            throw AppearanceFailure(description: "Invalid pixel crop \(rect) in \(rep.pixelsWide)x\(rep.pixelsHigh)")
+        }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity((x1 - x0) * (y1 - y0) * 3)
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let color = try pixelRGB(rep, x: x, y: y)
+                bytes.append(UInt8((min(max(color.r, 0), 1) * 255).rounded()))
+                bytes.append(UInt8((min(max(color.g, 0), 1) * 255).rounded()))
+                bytes.append(UInt8((min(max(color.b, 0), 1) * 255).rounded()))
+            }
+        }
+        return bytes
+    }
+
+    private func statusInk(_ rep: NSBitmapImageRep, controls: BottomBarControls, viewSize: NSSize) throws -> Int {
+        let left = controls.fetchFrame.maxX + 4
+        let right = controls.refreshFrame.minX - 4
+        guard right - left > 8 else { return 0 }
+        let rect = NSRect(x: left, y: controls.refreshFrame.minY,
+                          width: right - left, height: controls.refreshFrame.height)
+        let scaleX = CGFloat(rep.pixelsWide) / viewSize.width
+        let scaleY = CGFloat(rep.pixelsHigh) / viewSize.height
+        let x0 = max(0, Int(floor(rect.minX * scaleX)))
+        let x1 = min(rep.pixelsWide, Int(ceil(rect.maxX * scaleX)))
+        let y0 = max(0, Int(floor(rect.minY * scaleY)))
+        let y1 = min(rep.pixelsHigh, Int(ceil(rect.maxY * scaleY)))
+        guard x1 > x0, y1 > y0 else { return 0 }
+        let background = try pixelRGB(rep, x: x0, y: y0)
+        var ink = 0
+        for y in y0..<y1 {
+            for x in x0..<x1 where colorDifference(try pixelRGB(rep, x: x, y: y), background) > 0.18 {
+                ink += 1
+            }
+        }
+        return ink
+    }
+
+    private func maxPixelDifference(_ lhs: [UInt8], _ rhs: [UInt8]) -> Int {
+        guard lhs.count == rhs.count else { return 255 }
+        var difference = 0
+        for index in lhs.indices {
+            difference = max(difference, abs(Int(lhs[index]) - Int(rhs[index])))
+        }
+        return difference
+    }
+
+    private func requireSameFrame(_ lhs: NSRect, _ rhs: NSRect, label: String, context: String) throws {
+        let tolerance: CGFloat = 0.5
+        guard abs(lhs.minX - rhs.minX) <= tolerance, abs(lhs.minY - rhs.minY) <= tolerance,
+              abs(lhs.width - rhs.width) <= tolerance, abs(lhs.height - rhs.height) <= tolerance else {
+            throw AppearanceFailure(description: "\(context): \(label) moved: \(rhs) -> \(lhs)")
+        }
+    }
+
+    private func writeSnapshot(_ image: NSBitmapImageRep, to url: URL) throws {
+        try image.representation(using: .png, properties: [:])!.write(to: url)
+    }
+
     @MainActor private func nativeViews<T: NSView>(in root: NSView, as type: T.Type) -> [T] {
         (root as? T).map { [$0] } ?? root.subviews.flatMap { nativeViews(in: $0, as: type) }
+    }
+
+    @MainActor private func verifySidebarInteractions(window: NSWindow, outline: NSOutlineView) async throws {
+        window.makeKeyAndOrderFront(nil)
+        outline.scrollRowToVisible(12)
+        clickRow(outline, row: 12, x: 80)
+        try await Task.sleep(for: .milliseconds(300))
+        if outline.selectedRow != 12 {
+            window.makeKeyAndOrderFront(nil)
+            clickRow(outline, row: 12, x: 80)
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        guard outline.selectedRow == 12 else {
+            throw AppearanceFailure(description: "Sidebar category row click did not select the category")
+        }
+        window.makeKeyAndOrderFront(nil)
+        outline.scrollRowToVisible(14)
+        clickRow(outline, row: 14, x: 80)
+        try await Task.sleep(for: .milliseconds(350))
+        if window.sheets.isEmpty {
+            window.makeKeyAndOrderFront(nil)
+            clickRow(outline, row: 14, x: 80)
+            try await Task.sleep(for: .milliseconds(350))
+        }
+        guard let sheet = window.sheets.first else {
+            throw AppearanceFailure(description: "Sidebar new category button did not open the category editor")
+        }
+        pressKey(in: sheet, characters: "\u{1b}", keyCode: 53)
+        try await Task.sleep(for: .milliseconds(300))
+        guard window.sheets.isEmpty else {
+            throw AppearanceFailure(description: "Category editor did not dismiss with Escape")
+        }
+        print("Passed sidebar interactions: category row selection and new category editor sheet.")
+    }
+
+    private struct SidebarRowMetrics {
+        let iconStart: Int
+        let iconEnd: Int
+        let iconCenter: CGFloat
+        let textStart: Int
+        let iconBluePixels: Int
+        let textContrast: CGFloat
+
+        var summary: String {
+            "icon=\(iconStart)...\(iconEnd) center=\(iconCenter) textStart=\(textStart) blue=\(iconBluePixels) contrast=\(String(format: "%.2f", textContrast))"
+        }
+    }
+
+    /// The fixture sidebar has 15 rows: Library header, All, Noted, Sources header,
+    /// four source rows, Monitoring header, two monitor rows, Categories header,
+    /// two custom categories and the New Category button.
+    @MainActor private func verifySidebarStyle(rep: NSBitmapImageRep, outline: NSOutlineView,
+                                               view: NSView, context: String) throws {
+        let rows = [("noted", 2), ("reminders", 9), ("category1", 12), ("category2", 13), ("newCategory", 14)]
+        var metrics: [String: SidebarRowMetrics] = [:]
+        for (name, row) in rows {
+            let rect = outline.convert(outline.rect(ofRow: row), to: view)
+            let value = try sidebarRowMetrics(rep: rep, rowRect: rect, viewSize: view.bounds.size)
+            metrics[name] = value
+            print("sidebar \(context) \(name): \(value.summary)")
+        }
+        guard let noted = metrics["noted"], let reminders = metrics["reminders"],
+              let category1 = metrics["category1"], let category2 = metrics["category2"],
+              let newCategory = metrics["newCategory"] else {
+            throw AppearanceFailure(description: "\(context): missing sidebar row metrics")
+        }
+        let textStarts = [noted, reminders, category1, category2, newCategory].map(\.textStart)
+        guard let minText = textStarts.min(), let maxText = textStarts.max(), maxText - minText <= 4 else {
+            throw AppearanceFailure(description: "\(context): sidebar text column misaligned: \(textStarts)")
+        }
+        let referenceCenters = [noted.iconCenter, reminders.iconCenter]
+        for (name, value) in [("category1", category1), ("category2", category2), ("newCategory", newCategory)] {
+            let closest = referenceCenters.map { abs(value.iconCenter - $0) }.min() ?? .infinity
+            guard closest <= 4 else {
+                throw AppearanceFailure(description: "\(context): \(name) icon column misaligned: center=\(value.iconCenter), reference=\(referenceCenters)")
+            }
+        }
+        for (name, value) in metrics where value.iconBluePixels > 4 {
+            throw AppearanceFailure(description: "\(context): \(name) icon is tinted blue (\(value.iconBluePixels) blue pixels)")
+        }
+        let baselineContrast = min(noted.textContrast, reminders.textContrast)
+        guard newCategory.textContrast >= baselineContrast * 0.8 else {
+            throw AppearanceFailure(description: "\(context): new category text is not primary color: contrast=\(newCategory.textContrast), baseline=\(baselineContrast)")
+        }
+    }
+
+    @MainActor private func sidebarRowMetrics(rep: NSBitmapImageRep, rowRect: NSRect,
+                                              viewSize: NSSize) throws -> SidebarRowMetrics {
+        let scale = CGFloat(rep.pixelsWide) / viewSize.width
+        let x0 = max(0, Int(4 * scale))
+        let x1 = min(rep.pixelsWide, Int(min(viewSize.width, 150) * scale))
+        let y0 = max(0, Int(rowRect.minY * scale))
+        let y1 = min(rep.pixelsHigh, Int(rowRect.maxY * scale))
+        guard y1 - y0 > 2, x1 > x0 else {
+            throw AppearanceFailure(description: "invalid sidebar row rect \(rowRect) for \(rep.pixelsWide)x\(rep.pixelsHigh)")
+        }
+        let background = try pixelRGB(rep, x: x0, y: (y0 + y1) / 2)
+        var activeColumns = Set<Int>()
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let color = try pixelRGB(rep, x: x, y: y)
+                if colorDifference(color, background) > 0.18 { activeColumns.insert(x) }
+            }
+        }
+        let runs = columnRuns(activeColumns, gap: 4)
+        guard let iconRun = runs.first else {
+            throw AppearanceFailure(description: "sidebar row has no visible content: \(rowRect)")
+        }
+        guard let textRun = runs.dropFirst().first else {
+            throw AppearanceFailure(description: "sidebar row has no text column: \(rowRect)")
+        }
+        var iconLuminances: [CGFloat] = []
+        var bluePixels = 0
+        for y in y0..<y1 {
+            for x in iconRun.lowerBound...iconRun.upperBound {
+                let color = try pixelRGB(rep, x: x, y: y)
+                guard colorDifference(color, background) > 0.18 else { continue }
+                iconLuminances.append(luminance(color))
+                if color.b - max(color.r, color.g) > 0.08 { bluePixels += 1 }
+            }
+        }
+        var textLuminances: [CGFloat] = []
+        for y in y0..<y1 {
+            for x in textRun.lowerBound..<x1 {
+                let color = try pixelRGB(rep, x: x, y: y)
+                guard colorDifference(color, background) > 0.18 else { continue }
+                textLuminances.append(luminance(color))
+            }
+        }
+        guard median(iconLuminances) != nil, let textMedian = median(textLuminances) else {
+            throw AppearanceFailure(description: "sidebar row has no foreground pixels: \(rowRect)")
+        }
+        return SidebarRowMetrics(iconStart: iconRun.lowerBound, iconEnd: iconRun.upperBound,
+                                 iconCenter: CGFloat(iconRun.lowerBound + iconRun.upperBound) / 2,
+                                 textStart: textRun.lowerBound, iconBluePixels: bluePixels,
+                                 textContrast: abs(luminance(background) - textMedian))
+    }
+
+    private func pixelRGB(_ rep: NSBitmapImageRep, x: Int, y: Int) throws -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+            throw AppearanceFailure(description: "cannot read pixel \(x),\(y)")
+        }
+        return (color.redComponent, color.greenComponent, color.blueComponent)
+    }
+
+    private func colorDifference(_ color: (r: CGFloat, g: CGFloat, b: CGFloat),
+                                 _ background: (r: CGFloat, g: CGFloat, b: CGFloat)) -> CGFloat {
+        abs(color.r - background.r) + abs(color.g - background.g) + abs(color.b - background.b)
+    }
+
+    private func luminance(_ color: (r: CGFloat, g: CGFloat, b: CGFloat)) -> CGFloat {
+        0.299 * color.r + 0.587 * color.g + 0.114 * color.b
+    }
+
+    private func median(_ values: [CGFloat]) -> CGFloat? {
+        guard !values.isEmpty else { return nil }
+        return values.sorted()[values.count / 2]
+    }
+
+    private func columnRuns(_ columns: Set<Int>, gap: Int) -> [ClosedRange<Int>] {
+        var runs: [ClosedRange<Int>] = []
+        var start: Int?
+        var end: Int?
+        for column in columns.sorted() {
+            if let previous = end, column - previous <= gap {
+                end = column
+            } else {
+                if let start, let end { runs.append(start...end) }
+                start = column
+                end = column
+            }
+        }
+        if let start, let end { runs.append(start...end) }
+        return runs
+    }
+
+    @MainActor private func captureWindow(_ window: NSWindow, to url: URL) throws {
+        // SwiftUI's sidebar list uses a vibrancy-backed scroll view that `cacheDisplay`
+        // renders as an opaque black block; capture the composited window instead.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
+              let data = try? Data(contentsOf: url),
+              let rep = NSBitmapImageRep(data: data), rep.pixelsHigh > 0 else {
+            throw AppearanceFailure(description: "window capture failed for \(url.lastPathComponent)")
+        }
+        print("captured \(url.lastPathComponent): \(rep.pixelsWide)x\(rep.pixelsHigh)")
     }
 
     @MainActor private func clickRow(_ table: NSTableView, row: Int, x: CGFloat) {
