@@ -13,6 +13,7 @@ struct DetailView: View {
     @ObservedObject var imports = ManualImportStore.shared
     @ObservedObject var library = AppLibrary.shared
     @ObservedObject var monitor = PriceMonitorStore.shared
+    @ObservedObject var updateStore: UpdateStore = .shared
     @State private var showingWatch = false
     var onCreateCategory: () -> Void = {}
     @State private var tab = "overview"
@@ -95,10 +96,12 @@ struct DetailView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     if app.origin != .manual { openButton }
+                    AppUpdateActionsView(app: app, updates: updateStore, storeURL: storeDestination)
                     headerActions
                 }
                 HStack(spacing: 8) {
                     if app.origin != .manual { openButton }
+                    AppUpdateActionsView(app: app, updates: updateStore, storeURL: storeDestination)
                     Menu {
                         headerActions
                     } label: {
@@ -108,6 +111,7 @@ struct DetailView: View {
                 }
             }
             .buttonStyle(AppActionStyle())
+            UpdateStatusView(app: app, updates: updateStore)
             let categories = categoryStore.categories.filter { categoryStore.contains(app, in: $0) }
             if !categories.isEmpty {
                 Label(categories.map(\.name).joined(separator: preferences.language.resolvedIdentifier() == "zh-Hans" ? "、" : ", "),

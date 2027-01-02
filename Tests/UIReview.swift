@@ -15,6 +15,132 @@ private actor ReviewDescriptionClient: DescriptionLookupLoading {
     func fetchBundle(bundleID: String, country: String, language: String) async throws -> DescriptionLookupHit? { nil }
 }
 
+// Offline update stubs so UIReview never runs real brew commands, network requests or Caskroom scans.
+private actor ReviewUpdateHomebrew: HomebrewProviding {
+    private let mappings: [String: HomebrewCaskMapping]
+    private let infos: [String: HomebrewCaskInfo]
+    private let outdated: [String: HomebrewOutdatedCask]
+    private let upgradeResults: [String: HomebrewExecResult]
+    private let upgradeDelays: [String: TimeInterval]
+    private var recordedUpgradeCalls: [String] = []
+    private var recordedCaskInfoCalls: [String] = []
+
+    var upgradeCalls: [String] { recordedUpgradeCalls }
+    var caskInfoCalls: [String] { recordedCaskInfoCalls }
+
+    init(mappings: [String: HomebrewCaskMapping] = [:],
+         infos: [String: HomebrewCaskInfo] = [:],
+         outdated: [String: HomebrewOutdatedCask] = [:],
+         upgradeResults: [String: HomebrewExecResult] = [:],
+         upgradeDelays: [String: TimeInterval] = [:]) {
+        self.mappings = mappings
+        self.infos = infos
+        self.outdated = outdated
+        self.upgradeResults = upgradeResults
+        self.upgradeDelays = upgradeDelays
+    }
+
+    func caskMappings() async -> [String: HomebrewCaskMapping] { mappings }
+
+    func caskInfo(for token: String) async -> HomebrewCaskInfo? {
+        recordedCaskInfoCalls.append(token)
+        return infos[token]
+    }
+
+    func outdatedCasks() async -> [String: HomebrewOutdatedCask] { outdated }
+
+    func upgrade(token: String) async -> HomebrewExecResult {
+        recordedUpgradeCalls.append(token)
+        if let delay = upgradeDelays[token], delay > 0 {
+            try? await Task.sleep(for: .seconds(delay))
+        }
+        return upgradeResults[token] ?? HomebrewExecResult(exitCode: 0, stdout: "", stderr: "",
+                                                           timedOut: false, outputTruncated: false)
+    }
+}
+
+private actor ReviewUpdateLookup: AppStoreUpdateLookingUp {
+    private let versions: [Int64: String]
+    init(versions: [Int64: String] = [:]) { self.versions = versions }
+    func lookup(ids: [Int64], country: String) async throws -> [Int64: String] {
+        var result: [Int64: String] = [:]
+        for id in ids {
+            if let version = versions[id] { result[id] = version }
+        }
+        return result
+    }
+}
+
+private actor ReviewUpdateAppcast: SparkleFeedFetching {
+    private let payloads: [String: Data]
+    init(payloads: [String: Data] = [:]) { self.payloads = payloads }
+    func fetchFeed(url: URL) async throws -> Data {
+        guard let data = payloads[url.absoluteString] else { throw URLError(.badServerResponse) }
+        return data
+    }
+}
+
+private struct UpdatePreviewCanvas<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct UpdateSidebarRowPreview: View {
+    let app: AppEntry
+    let note: String
+    let update: AppUpdateState?
+
+    var body: some View {
+        SidebarRow(app: app, note: note, suggestion: nil, result: nil, update: update)
+            .padding(.horizontal, 12)
+            .frame(width: 380, height: 52, alignment: .leading)
+            .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct UpdateActionsCardPreview: View {
+    let apps: [AppEntry]
+    @ObservedObject var updates: UpdateStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(apps) { app in
+                HStack(spacing: 12) {
+                    Text(app.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 150, alignment: .leading)
+                    AppUpdateActionsView(app: app, updates: updates, storeURL: nil)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 480, alignment: .leading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+private struct UpdateStatusCardPreview: View {
+    let apps: [AppEntry]
+    @ObservedObject var updates: UpdateStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(apps) { app in
+                UpdateStatusView(app: app, updates: updates)
+            }
+        }
+        .padding(16)
+        .frame(width: 480, alignment: .leading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
 private final class AppearanceState {
     var colorScheme: ColorScheme?
 }
@@ -178,6 +304,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
         let descriptionPrefetcher = DescriptionPrefetcher(index: descriptionIndex, preferences: preferences,
                                                           client: ReviewDescriptionClient(),
                                                           appsProvider: { apps }, now: Date.init)
+        let reviewUpdateStore = makeIsolatedUpdateStore(directory: dataDirectory.appendingPathComponent("update-store"))
         let seedDate = Date()
         precondition(descriptionIndex.upsert(identity: "track:409201541", trackId: 409201541,
                                              bundleID: "com.apple.iWork.Pages", country: "us", language: "en",
@@ -216,6 +343,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                                 detailsStore: detailsStore, categoryStore: categories, imports: imports,
                                 monitor: monitor, monitorNavigation: MonitorNavigation(),
                                 descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                updateStore: reviewUpdateStore,
                                 onSettings: {}, onSearch: {})
                 }, size: NSSize(width: 1080, height: 700), manager: true)
                 barWindow.makeKeyAndOrderFront(nil)
@@ -238,6 +366,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                             categoryStore: categories, imports: imports, monitor: monitor,
                             monitorNavigation: MonitorNavigation(),
                             descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            updateStore: reviewUpdateStore,
                             onSettings: {}, onSearch: {})
             }, size: NSSize(width: 1080, height: 700), manager: true)
             try await verifySearchFlow(window: managerWindow, preferences: preferences, index: descriptionIndex,
@@ -279,6 +408,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                                     categoryStore: categories, imports: imports, monitor: monitor,
                                     monitorNavigation: MonitorNavigation(),
                                     descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                    updateStore: reviewUpdateStore,
                                     onSettings: {}, onSearch: {})
                     }, size: NSSize(width: 1080, height: 700), manager: true)
                     sidebarWindow.makeKeyAndOrderFront(nil)
@@ -308,11 +438,18 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
             print("Review images: \(output.path)")
             return
         }
+        if CommandLine.arguments.contains("--update-only") {
+            try await verifyUpdateFlow(preferences: preferences, dataDirectory: dataDirectory, output: output)
+            preferences.appearance = .system
+            NSApp.appearance = nil
+            return
+        }
         let windows: [(String, NSWindow)] = [
             ("manager", window(AppRoot(preferences: preferences) {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore, categoryStore: categories,
                             imports: imports, monitor: monitor, monitorNavigation: MonitorNavigation(),
                             descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            updateStore: reviewUpdateStore,
                             onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["manager"]!))
             }, size: NSSize(width: 1080, height: 700), manager: true)),
@@ -331,13 +468,14 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                     .background(AppearanceProbe(state: appearanceStates["hud"]!))
             }, size: NSSize(width: 390, height: 120), useHostingView: true)),
             ("suggestion", window(AppRoot(preferences: preferences) {
-                DetailView(app: apps[1], store: notes, suggestionStore: suggestions, detailsStore: detailsStore, categoryStore: categories, monitor: monitor)
+                DetailView(app: apps[1], store: notes, suggestionStore: suggestions, detailsStore: detailsStore, categoryStore: categories, monitor: monitor, updateStore: reviewUpdateStore)
                     .background(AppearanceProbe(state: appearanceStates["suggestion"]!))
             }, size: NSSize(width: 430, height: 780))),
             ("reminders", window(AppRoot(preferences: preferences) {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
                             categoryStore: categories, imports: imports, monitor: monitor, monitorNavigation: reminderNavigation,
                             descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            updateStore: reviewUpdateStore,
                             onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["reminders"]!))
             }, size: NSSize(width: 1080, height: 700), manager: true)),
@@ -345,6 +483,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                 ManagerView(store: notes, suggestionStore: suggestions, library: library, detailsStore: detailsStore,
                             categoryStore: categories, imports: imports, monitor: monitor, monitorNavigation: watchNavigation,
                             descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                            updateStore: reviewUpdateStore,
                             onSettings: {}, onSearch: {})
                     .background(AppearanceProbe(state: appearanceStates["watches"]!))
             }, size: NSSize(width: 880, height: 580), manager: true))
@@ -365,6 +504,7 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
                                             categoryStore: categories, imports: imports, monitor: fixture,
                                             monitorNavigation: MonitorNavigation(),
                                             descriptionIndex: descriptionIndex, descriptionPrefetcher: descriptionPrefetcher,
+                                            updateStore: reviewUpdateStore,
                                             onSettings: {}, onSearch: {})
                             }, size: size, manager: true)
                             let scenario = "\(name)-\(language.rawValue)-\(appearance.rawValue)-\(Int(size.width))"
@@ -502,6 +642,434 @@ private final class ReviewDelegate: NSObject, NSApplicationDelegate {
         precondition(CustomCategoryStore(directory: dataDirectory).apps(in: network, from: library.apps).count == 2)
         print("Passed: bilingual light/dark renders including free offers, watches at minimum width and watch editor; native/SwiftUI appearance checks, persisted notes and categories unchanged.")
         print("Review images: \(output.path)")
+    }
+
+    @MainActor private func makeIsolatedUpdateStore(directory: URL,
+                                                    homebrew: any HomebrewProviding = ReviewUpdateHomebrew(),
+                                                    lookup: any AppStoreUpdateLookingUp = ReviewUpdateLookup(),
+                                                    appcastClient: any SparkleFeedFetching = ReviewUpdateAppcast(),
+                                                    metadata: [String: SparkleMetadata] = [:],
+                                                    appsProvider: @escaping () -> [AppEntry] = { [] }) -> UpdateStore {
+        UpdateStore(directory: directory, homebrew: homebrew, lookup: lookup, appcastClient: appcastClient,
+                    appsProvider: appsProvider, requestLibraryRefresh: {},
+                    sparkleMetadataReader: { path in
+                        metadata[path] ?? SparkleMetadata(feedURL: nil, publicKey: nil, hasSparkleFramework: false)
+                    },
+                    now: Date.init,
+                    osVersion: { OperatingSystemVersion(majorVersion: 14, minorVersion: 2, patchVersion: 0) })
+    }
+
+    @MainActor private func verifyUpdateFlow(preferences: AppPreferences, dataDirectory: URL,
+                                             output: URL) async throws {
+        NSApp.activate(ignoringOtherApps: true)
+        let updateOutput = output.appendingPathComponent("update-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: updateOutput, withIntermediateDirectories: true)
+        let updatesDirectory = dataDirectory.appendingPathComponent("updates")
+
+        func makeApp(_ path: String, _ name: String, bundleID: String, version: String = "1.0",
+                     appStoreID: Int64? = nil, country: String? = nil,
+                     origin: AppOrigin = .installed) -> AppEntry {
+            AppEntry(path: path, name: name, bundleID: bundleID, version: version,
+                     appStoreID: appStoreID, storefrontCountryCode: country, origin: origin)
+        }
+
+        let systemApp = makeApp("/System/Applications/UpdateSystem.app", "系统更新", bundleID: "com.apple.UpdateSystem")
+        let manualApp = makeApp("/Applications/UpdateManual.app", "手动应用", bundleID: "test.update.manual",
+                                appStoreID: 123456, country: "cn", origin: .manual)
+        let storeApp = makeApp("/Applications/UpdateStore.app", "商店应用", bundleID: "test.update.store",
+                               appStoreID: 409201541, country: "us")
+        let brewApp = makeApp("/Applications/UpdateBrew.app", "Homebrew 应用", bundleID: "test.update.brew")
+        let sparkleApp = makeApp("/Applications/UpdateSparkle.app", "Sparkle 应用", bundleID: "test.update.sparkle")
+        let websiteApp = makeApp("/Applications/UpdateWebsite.app", "官网应用", bundleID: "test.update.website")
+        let phaseSlow = makeApp("/Applications/PhaseSlow.app", "运行中", bundleID: "test.update.slow")
+        let phaseOK = makeApp("/Applications/PhaseOK.app", "成功", bundleID: "test.update.ok")
+        let phasePerm = makeApp("/Applications/PhasePerm.app", "需权限", bundleID: "test.update.perm")
+        let phaseTimeout = makeApp("/Applications/PhaseTimeout.app", "超时", bundleID: "test.update.timeout")
+        let phaseMissing = makeApp("/Applications/PhaseMissing.app", "无版本", bundleID: "test.update.missing")
+        let phaseFail = makeApp("/Applications/PhaseFail.app", "失败", bundleID: "test.update.fail")
+        let phaseInvalid = makeApp("/Applications/PhaseInvalid.app", "无效令牌", bundleID: "test.update.invalid")
+
+        let bundleRoot = dataDirectory.appendingPathComponent("uptodate-bundle", isDirectory: true)
+        let bundleURL = bundleRoot.appendingPathComponent("PhaseCurrent.app", isDirectory: true)
+        let bundleContents = bundleURL.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleContents, withIntermediateDirectories: true)
+        let bundlePlist: [String: Any] = ["CFBundleIdentifier": "test.update.current",
+                                          "CFBundleShortVersionString": "3.0"]
+        try PropertyListSerialization.data(fromPropertyList: bundlePlist, format: .xml, options: 0)
+            .write(to: bundleContents.appendingPathComponent("Info.plist"))
+        let upToDateApp = makeApp(bundleURL.path, "已最新", bundleID: "test.update.current")
+
+        var mappings: [String: HomebrewCaskMapping] = [:]
+        func register(_ app: AppEntry, token: String) {
+            mappings[HomebrewCaskScanner.normalizedPath(app.path)] = HomebrewCaskMapping(
+                token: token, installedVersion: app.version ?? "1.0", appPath: app.path,
+                caskroomAppPath: "/tmp/caskroom/\(token)/1.0/\((app.path as NSString).lastPathComponent)")
+        }
+        register(brewApp, token: "demo-cask")
+        register(phaseSlow, token: "cask-slow")
+        register(phaseOK, token: "cask-ok")
+        register(phasePerm, token: "cask-perm")
+        register(phaseTimeout, token: "cask-timeout")
+        register(phaseMissing, token: "cask-missing")
+        register(phaseFail, token: "cask-fail")
+        register(phaseInvalid, token: "bad token!")
+        register(upToDateApp, token: "cask-uptodate")
+
+        func caskInfo(_ token: String, _ version: String?, homepage: String? = nil) -> HomebrewCaskInfo {
+            HomebrewCaskInfo(token: token, version: version, homepage: homepage.flatMap(URL.init(string:)),
+                             autoUpdates: false)
+        }
+        let success = HomebrewExecResult(exitCode: 0, stdout: "installed", stderr: "",
+                                         timedOut: false, outputTruncated: false)
+        let infos: [String: HomebrewCaskInfo] = [
+            "demo-cask": caskInfo("demo-cask", "2.0", homepage: "https://brew.example/demo"),
+            "cask-slow": caskInfo("cask-slow", "2.0"),
+            "cask-ok": caskInfo("cask-ok", "2.0"),
+            "cask-perm": caskInfo("cask-perm", "2.0"),
+            "cask-timeout": caskInfo("cask-timeout", "2.0"),
+            "cask-fail": caskInfo("cask-fail", "2.0"),
+            "cask-uptodate": caskInfo("cask-uptodate", "3.0"),
+        ]
+        let upgradeResults: [String: HomebrewExecResult] = [
+            "cask-slow": success,
+            "cask-ok": success,
+            "cask-perm": HomebrewExecResult(exitCode: 1, stdout: "",
+                                            stderr: "Error: Password required; sudo needed",
+                                            timedOut: false, outputTruncated: false),
+            "cask-timeout": HomebrewExecResult(exitCode: 1, stdout: "", stderr: "",
+                                               timedOut: true, outputTruncated: false),
+            "cask-fail": HomebrewExecResult(exitCode: 1, stdout: "",
+                                            stderr: "Warning: retrying\nError: boom detail",
+                                            timedOut: false, outputTruncated: false),
+        ]
+        let homebrew = ReviewUpdateHomebrew(mappings: mappings, infos: infos, outdated: [:],
+                                            upgradeResults: upgradeResults, upgradeDelays: ["cask-slow": 0.45])
+
+        let feedURL = URL(string: "https://www.iina.io/appcast.xml")!
+        let feedData = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:sparkle="http://www.sparkle-project.org/xsd/sparkle-1.0">
+        <channel>
+        <title>AppNotes Update Review</title>
+        <link>https://www.iina.io/download</link>
+        <item>
+        <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
+        <enclosure url="https://www.iina.io/download/IINA.dmg" sparkle:shortVersionString="2.0" sparkle:version="200" type="application/octet-stream" />
+        </item>
+        </channel>
+        </rss>
+        """.utf8)
+        let metadata: [String: SparkleMetadata] = [
+            sparkleApp.path: SparkleMetadata(feedURL: feedURL, publicKey: nil, hasSparkleFramework: false),
+        ]
+        let store = makeIsolatedUpdateStore(directory: updatesDirectory, homebrew: homebrew,
+                                            lookup: ReviewUpdateLookup(versions: [409201541: "2.0"]),
+                                            appcastClient: ReviewUpdateAppcast(payloads: [feedURL.absoluteString: feedData]),
+                                            metadata: metadata)
+
+        let allApps = [systemApp, manualApp, storeApp, brewApp, sparkleApp, websiteApp,
+                       phaseSlow, phaseOK, phasePerm, phaseTimeout, phaseMissing, phaseFail,
+                       phaseInvalid, upToDateApp]
+        await store.refresh(apps: allApps, force: true)
+
+        // Refresh resolves all six source kinds without ever invoking a real upgrade.
+        precondition(store.states[systemApp.path]?.kind == .system)
+        precondition(store.states[manualApp.path]?.source == .manual(appStoreID: 123456, country: "cn"))
+        let storeState = store.states[storeApp.path]!
+        precondition(storeState.kind == .appStore && storeState.latestVersion == "2.0" && storeState.updateAvailable)
+        let brewState = store.states[brewApp.path]!
+        precondition(brewState.kind == .homebrew && brewState.latestVersion == "2.0" && brewState.updateAvailable)
+        precondition(brewState.homepage == URL(string: "https://brew.example/demo"))
+        let sparkleState = store.states[sparkleApp.path]!
+        precondition(sparkleState.kind == .sparkle && sparkleState.latestVersion == "2.0" && sparkleState.updateAvailable)
+        precondition(sparkleState.homepage == URL(string: "https://www.iina.io/download"))
+        precondition(store.states[websiteApp.path]?.kind == .website)
+        let refreshUpgrades = await homebrew.upgradeCalls
+        precondition(refreshUpgrades.isEmpty, "Refresh must not start any Homebrew upgrade")
+
+        preferences.language = .chinese
+        preferences.appearance = .light
+        NSApp.appearance = nil
+
+        // 1) Badge only renders when an update is available.
+        let badgeRep = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateBadgeView(update: brewState) },
+            size: NSSize(width: 240, height: 48), name: "update-badge-available",
+            preferences: preferences, output: updateOutput)
+        let badgeScan = try updateInkScan(badgeRep)
+        precondition(badgeScan.count > 20, "Available badge should render ink")
+        precondition(badgeScan.saturated > 0, "Available badge should use accent color")
+        let hiddenBadgeState: AppUpdateState = {
+            var state = brewState
+            state.updateAvailable = false
+            return state
+        }()
+        let nilBadge = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateBadgeView(update: nil) },
+            size: NSSize(width: 240, height: 48), name: "update-badge-none",
+            preferences: preferences, output: updateOutput)
+        precondition(updateIsBlank(nilBadge), "Badge with nil update must be blank")
+        let hiddenBadge = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateBadgeView(update: hiddenBadgeState) },
+            size: NSSize(width: 240, height: 48), name: "update-badge-hidden",
+            preferences: preferences, output: updateOutput)
+        precondition(updateIsBlank(hiddenBadge), "Badge without updateAvailable must be blank")
+
+        // 2) Detail action buttons: system shows none, every other source shows a button.
+        let actionCases: [(AppEntry, Bool, String)] = [
+            (systemApp, false, "system"), (manualApp, true, "manual"),
+            (storeApp, true, "appStore"), (brewApp, true, "homebrew"),
+            (sparkleApp, true, "sparkle"), (websiteApp, true, "website"),
+        ]
+        for (app, expectsInk, label) in actionCases {
+            let rep = try await renderUpdatePreview(
+                UpdatePreviewCanvas { AppUpdateActionsView(app: app, updates: store, storeURL: nil) },
+                size: NSSize(width: 380, height: 68), name: "update-action-\(label)",
+                preferences: preferences, output: updateOutput)
+            if expectsInk {
+                precondition(updateHasInk(rep), "Expected action button for \(label)")
+            } else {
+                precondition(updateIsBlank(rep), "System app must not show an update action")
+            }
+        }
+
+        // 3) Homebrew running state shows progress in both the action and the status area.
+        let slowTask = Task { await store.startHomebrewUpdate(for: phaseSlow) }
+        var waited = 0.0
+        while store.states[phaseSlow.path]?.homebrewPhase != .running && waited < 2.0 {
+            try? await Task.sleep(for: .milliseconds(10))
+            waited += 0.01
+        }
+        precondition(store.states[phaseSlow.path]?.homebrewPhase == .running, "Expected running phase")
+        precondition(store.activeHomebrewPath == phaseSlow.path)
+        let runningStatus = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateStatusView(app: phaseSlow, updates: store) },
+            size: NSSize(width: 460, height: 140), name: "update-status-running",
+            preferences: preferences, output: updateOutput)
+        precondition(updateHasInk(runningStatus), "Running status should render")
+        let runningAction = try await renderUpdatePreview(
+            UpdatePreviewCanvas { AppUpdateActionsView(app: phaseSlow, updates: store, storeURL: nil) },
+            size: NSSize(width: 380, height: 68), name: "update-action-running",
+            preferences: preferences, output: updateOutput)
+        precondition(updateHasInk(runningAction), "Running action should render progress state")
+        await slowTask.value
+        precondition(store.states[phaseSlow.path]?.homebrewPhase == .succeeded(version: "2.0"))
+        precondition(store.states[phaseSlow.path]?.updateAvailable == false)
+        precondition(store.states[phaseSlow.path]?.isKnownHomebrewUpToDate == true)
+        precondition(store.states[phaseSlow.path]?.canStartHomebrewUpdate == false)
+        precondition(store.activeHomebrewPath == nil)
+        let slowDone = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateStatusView(app: phaseSlow, updates: store) },
+            size: NSSize(width: 460, height: 140), name: "update-status-slow-done",
+            preferences: preferences, output: updateOutput)
+        precondition(updateHasInk(slowDone))
+        let slowDoneAction = try await renderUpdatePreview(
+            UpdatePreviewCanvas { AppUpdateActionsView(app: phaseSlow, updates: store, storeURL: nil) },
+            size: NSSize(width: 380, height: 68), name: "update-action-slow-succeeded",
+            preferences: preferences, output: updateOutput)
+        precondition(updateHasInk(slowDoneAction), "Succeeded action should render the up-to-date state")
+
+        // 4) Remaining Homebrew phases render non-empty status; empty states render blank.
+        let phaseCases: [(AppEntry, HomebrewUpdatePhase, String)] = [
+            (phaseOK, .succeeded(version: "2.0"), "ok"),
+            (phasePerm, .needsPermission(command: "brew upgrade --cask cask-perm"), "permission"),
+            (phaseTimeout, .failed(reason: .timeout, detail: nil,
+                                   command: "brew upgrade --cask cask-timeout"), "timeout"),
+            (phaseMissing, .versionUnavailable(command: "brew upgrade --cask cask-missing"), "unavailable"),
+            (phaseFail, .failed(reason: .commandFailed, detail: "Error: boom detail",
+                                command: "brew upgrade --cask cask-fail"), "failed"),
+            (phaseInvalid, .failed(reason: .invalidToken, detail: nil,
+                                   command: "brew upgrade --cask bad token!"), "invalidToken"),
+            (upToDateApp, .upToDate(installed: "3.0"), "upToDate"),
+        ]
+        for (app, expectedPhase, label) in phaseCases {
+            await store.startHomebrewUpdate(for: app)
+            precondition(store.states[app.path]?.homebrewPhase == expectedPhase,
+                         "Unexpected Homebrew phase for \(label): \(String(describing: store.states[app.path]?.homebrewPhase))")
+            if case .succeeded = expectedPhase {
+                precondition(store.states[app.path]?.updateAvailable == false)
+                precondition(store.states[app.path]?.canStartHomebrewUpdate == false)
+            }
+            if case .upToDate = expectedPhase {
+                precondition(store.states[app.path]?.updateAvailable == false)
+                precondition(store.states[app.path]?.canStartHomebrewUpdate == false)
+            }
+            precondition(store.activeHomebrewPath == nil)
+            let rep = try await renderUpdatePreview(
+                UpdatePreviewCanvas { UpdateStatusView(app: app, updates: store) },
+                size: NSSize(width: 460, height: 140), name: "update-status-\(label)",
+                preferences: preferences, output: updateOutput)
+            precondition(updateHasInk(rep), "Status \(label) should render ink")
+        }
+        let upgrades = await homebrew.upgradeCalls
+        precondition(upgrades == ["cask-slow", "cask-ok", "cask-perm", "cask-timeout", "cask-fail"],
+                     "Unexpected upgrade invocation sequence: \(upgrades)")
+
+        store.clearHomebrewPhase(for: phaseOK.path)
+        let clearedStatus = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateStatusView(app: phaseOK, updates: store) },
+            size: NSSize(width: 460, height: 100), name: "update-status-cleared",
+            preferences: preferences, output: updateOutput)
+        precondition(updateIsBlank(clearedStatus), "Cleared Homebrew phase must hide status")
+        let systemStatus = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateStatusView(app: systemApp, updates: store) },
+            size: NSSize(width: 460, height: 100), name: "update-status-system",
+            preferences: preferences, output: updateOutput)
+        precondition(updateIsBlank(systemStatus), "System app must not show Homebrew status")
+        let storeStatus = try await renderUpdatePreview(
+            UpdatePreviewCanvas { UpdateStatusView(app: storeApp, updates: store) },
+            size: NSSize(width: 460, height: 100), name: "update-status-appstore",
+            preferences: preferences, output: updateOutput)
+        precondition(updateIsBlank(storeStatus), "App Store app must not show Homebrew status")
+
+        // 5) Isolated DetailView fixtures for integration rendering.
+        let detailDirectory = dataDirectory.appendingPathComponent("update-detail", isDirectory: true)
+        try FileManager.default.createDirectory(at: detailDirectory, withIntermediateDirectories: true)
+        let detailNotes = NotesStore(directory: detailDirectory)
+        let detailSuggestions = SuggestionStore(directory: detailDirectory)
+        let detailDetails = AppDetailsStore(directory: detailDirectory, loader: FixtureDetailsLoader())
+        let detailCategories = CustomCategoryStore(directory: detailDirectory)
+        let detailImports = ManualImportStore(directory: detailDirectory)
+        let detailMonitor = PriceMonitorStore(directory: detailDirectory.appendingPathComponent("price"),
+                                              loader: FixturePriceLoader())
+        let detailLibrary = AppLibrary(apps: [phasePerm, storeApp, brewApp, sparkleApp, websiteApp, systemApp, manualApp])
+
+        // 6) Bilingual light/dark row layout, composite cards and DetailView smoke renders.
+        for language in [AppLanguage.chinese, .english] {
+            for appearance in [AppAppearance.light, .dark] {
+                preferences.language = language
+                preferences.appearance = appearance
+                NSApp.appearance = appearance.nativeAppearance
+                let suffix = "\(language.rawValue)-\(appearance.rawValue)"
+
+                let badgeRow = try await renderUpdatePreview(
+                    UpdateSidebarRowPreview(app: brewApp, note: "有备注", update: brewState),
+                    size: NSSize(width: 380, height: 52), name: "update-sidebar-badge-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                let noteRow = try await renderUpdatePreview(
+                    UpdateSidebarRowPreview(app: brewApp, note: "有备注", update: nil),
+                    size: NSSize(width: 380, height: 52), name: "update-sidebar-note-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                let hiddenRow = try await renderUpdatePreview(
+                    UpdateSidebarRowPreview(app: brewApp, note: "有备注", update: hiddenBadgeState),
+                    size: NSSize(width: 380, height: 52), name: "update-sidebar-hidden-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                let half = badgeRow.pixelsWide / 2
+                let badgeScan = try updateInkScan(badgeRow, xRange: half..<badgeRow.pixelsWide)
+                let noteScan = try updateInkScan(noteRow, xRange: half..<noteRow.pixelsWide)
+                let hiddenScan = try updateInkScan(hiddenRow, xRange: half..<hiddenRow.pixelsWide)
+                precondition(noteScan.count > 0, "Note icon missing from right half (\(suffix))")
+                precondition(noteScan.saturated == 0, "Note-only row should not add saturated pixels (\(suffix))")
+                precondition(hiddenScan.saturated == 0, "Hidden badge must match note-only row (\(suffix))")
+                precondition(badgeScan.saturated > 0, "Badge should add accent pixels in right half (\(suffix))")
+                precondition(badgeScan.count > noteScan.count, "Badge row should add ink (\(suffix))")
+                precondition(abs(badgeScan.maxX - noteScan.maxX) <= 3,
+                             "Badge must not shift trailing note icon (\(suffix)): \(badgeScan.maxX) vs \(noteScan.maxX)")
+                precondition(abs(hiddenScan.maxX - noteScan.maxX) <= 1)
+                precondition(abs(hiddenScan.count - noteScan.count) <= 4)
+
+                let actionsCard = try await renderUpdatePreview(
+                    UpdateActionsCardPreview(apps: [manualApp, storeApp, brewApp, sparkleApp, websiteApp],
+                                             updates: store),
+                    size: NSSize(width: 480, height: 280), name: "update-actions-card-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                precondition(updateHasInk(actionsCard), "Actions card should render (\(suffix))")
+
+                let statusCard = try await renderUpdatePreview(
+                    UpdateStatusCardPreview(apps: [phasePerm, phaseTimeout, phaseMissing, phaseFail,
+                                                   phaseInvalid, upToDateApp],
+                                            updates: store),
+                    size: NSSize(width: 480, height: 680), name: "update-status-card-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                precondition(updateHasInk(statusCard), "Status card should render (\(suffix))")
+
+                let detailRep = try await renderUpdatePreview(
+                    DetailView(app: phasePerm, store: detailNotes, suggestionStore: detailSuggestions,
+                               detailsStore: detailDetails, categoryStore: detailCategories,
+                               imports: detailImports, library: detailLibrary, monitor: detailMonitor,
+                               updateStore: store),
+                    size: NSSize(width: 720, height: 600), name: "update-detail-\(suffix)",
+                    preferences: preferences, output: updateOutput)
+                precondition(updateHasInk(detailRep), "Detail update integration should render (\(suffix))")
+            }
+        }
+
+        preferences.language = .chinese
+        preferences.appearance = .system
+        NSApp.appearance = nil
+        print("Passed update-only UI review: badge/actions/status/sidebar-row/DetailView rendered from isolated six-source UpdateStore with stubbed Homebrew, URL-free lookup and feed; no real network or brew upgrades.")
+        print("Review images: \(updateOutput.path)")
+    }
+
+    @MainActor private func renderUpdatePreview<V: View>(_ view: V, size: NSSize, name: String,
+                                                         preferences: AppPreferences, output: URL) async throws -> NSBitmapImageRep {
+        let previewWindow = window(AppRoot(preferences: preferences) { view }, size: size)
+        previewWindow.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(220))
+        let hostView = previewWindow.contentView!
+        hostView.layoutSubtreeIfNeeded()
+        let bitmap = hostView.bitmapImageRepForCachingDisplay(in: hostView.bounds)!
+        hostView.cacheDisplay(in: hostView.bounds, to: bitmap)
+        try bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent("\(name).png"))
+        previewWindow.orderOut(nil)
+        previewWindow.close()
+        return bitmap
+    }
+
+    private func updateInkScan(_ rep: NSBitmapImageRep, xRange: Range<Int>? = nil, step: Int = 1,
+                               threshold: CGFloat = 0.12) throws -> (count: Int, saturated: Int, minX: Int, maxX: Int) {
+        let background = try pixelRGB(rep, x: 1, y: 1)
+        let lower = max(0, xRange?.lowerBound ?? 0)
+        let upper = min(rep.pixelsWide, xRange?.upperBound ?? rep.pixelsWide)
+        var count = 0
+        var saturated = 0
+        var minX = Int.max
+        var maxX = -1
+        var y = 0
+        while y < rep.pixelsHigh {
+            var x = lower
+            while x < upper {
+                let color = try pixelRGB(rep, x: x, y: y)
+                if colorDifference(color, background) > threshold {
+                    count += 1
+                    minX = min(minX, x)
+                    maxX = max(maxX, x)
+                    if max(color.r, color.g, color.b) - min(color.r, color.g, color.b) > 0.12 {
+                        saturated += 1
+                    }
+                }
+                x += step
+            }
+            y += step
+        }
+        return (count, saturated, minX == .max ? -1 : minX, maxX)
+    }
+
+    private func updateHasInk(_ rep: NSBitmapImageRep, minimumPixels: Int = 8) -> Bool {
+        (try? updateHasInkScan(rep, minimumPixels: minimumPixels)) ?? false
+    }
+
+    private func updateHasInkScan(_ rep: NSBitmapImageRep, minimumPixels: Int) throws -> Bool {
+        let background = try pixelRGB(rep, x: 1, y: 1)
+        var found = 0
+        var y = 0
+        while y < rep.pixelsHigh {
+            var x = 0
+            while x < rep.pixelsWide {
+                let color = try pixelRGB(rep, x: x, y: y)
+                if colorDifference(color, background) > 0.12 {
+                    found += 1
+                    if found >= minimumPixels { return true }
+                }
+                x += 2
+            }
+            y += 2
+        }
+        return false
+    }
+
+    private func updateIsBlank(_ rep: NSBitmapImageRep) -> Bool {
+        ((try? updateInkScan(rep, step: 2).count) ?? Int.max) <= 2
     }
 
     @MainActor private func verifyAppearance(_ expected: NSAppearance.Name, windows: [(String, NSWindow)],

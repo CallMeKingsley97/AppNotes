@@ -36,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         lastSearchLanguage = preferences.language.resolvedIdentifier()
         lastSearchDescriptionsEnabled = preferences.searchDescriptionsEnabled
         library.$apps.dropFirst().sink { _ in
-            Task { @MainActor in DescriptionPrefetcher.shared.schedule() }
+            Task { @MainActor in
+                DescriptionPrefetcher.shared.schedule()
+                UpdateStore.shared.scheduleCheck(delay: 5)
+            }
         }.store(in: &cancellables)
         NSApp.setActivationPolicy(.regular)
         NSApp.appearance = preferences.appearance.nativeAppearance
@@ -69,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         SuggestionStore.shared.flush()
         AppDetailsStore.shared.flush()
         DescriptionIndex.shared.flush()
+        UpdateStore.shared.cancel()
+        UpdateStore.shared.flush()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

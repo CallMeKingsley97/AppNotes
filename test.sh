@@ -50,4 +50,33 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
   Tests/DetailsFixtures.swift Tests/DescriptionIndexTests.swift \
   -o Build/Tests/DescriptionIndexTests
 Build/Tests/DescriptionIndexTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/UpdateVersion.swift Sources/SparkleAppcast.swift Tests/UpdateVersionTests.swift \
+  -o Build/Tests/UpdateVersionTests
+Build/Tests/UpdateVersionTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/UpdateVersion.swift Sources/SparkleAppcast.swift Sources/HomebrewClient.swift \
+  Sources/UpdateSourceResolver.swift Sources/Models.swift Tests/UpdateSourceTests.swift \
+  -o Build/Tests/UpdateSourceTests
+Build/Tests/UpdateSourceTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/UpdateVersion.swift Sources/HomebrewClient.swift Tests/HomebrewClientTests.swift \
+  -o Build/Tests/HomebrewClientTests
+Build/Tests/HomebrewClientTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/AppVersion.swift Sources/AppleRequestQueue.swift Sources/UpdateVersion.swift \
+  Sources/UpdateNetwork.swift Tests/UpdateNetworkTests.swift \
+  -o Build/Tests/UpdateNetworkTests
+Build/Tests/UpdateNetworkTests
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+  -module-cache-path Build/ModuleCache \
+  Sources/AppVersion.swift Sources/AppleRequestQueue.swift Sources/Models.swift Sources/UpdateVersion.swift \
+  Sources/SparkleAppcast.swift Sources/HomebrewClient.swift Sources/UpdateSourceResolver.swift \
+  Sources/UpdateNetwork.swift Sources/UpdateStore.swift Tests/UpdateStoreTests.swift \
+  -o Build/Tests/UpdateStoreTests
+Build/Tests/UpdateStoreTests
 plutil -lint Info.plist Resources/en.lproj/Localizable.strings Resources/zh-Hans.lproj/Localizable.strings

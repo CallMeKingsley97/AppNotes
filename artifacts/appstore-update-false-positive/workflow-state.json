@@ -1,0 +1,140 @@
+{
+  "version": "1.3",
+  "task_id": "APPSTORE-20270102-001",
+  "task_slug": "appstore-update-false-positive",
+  "run_mode": "auto",
+  "runtime_mode": "ide",
+  "size_class": "small",
+  "current_stage": "SOLO",
+  "last_event": "workflow_completed",
+  "next_target": "main",
+  "last_error": null,
+  "workspace_root": "/Users/kingsley/Documents/code/swift/app-notes",
+  "artifacts_dir": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/appstore-update-false-positive",
+  "created_at": "2027-01-02T11:24:22+08:00",
+  "updated_at": "2027-01-02T12:03:58+08:00",
+  "project_config": {
+    "name": "AppNotes",
+    "default_branch": "main",
+    "coding_standards": "Swift 5 / SwiftUI / AppKit"
+  },
+  "stages": {
+    "SOLO": {
+      "status": "completed",
+      "executor": "solo-developer",
+      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/appstore-update-false-positive/01-solo/solo-report.md",
+      "artifact_http": null,
+      "review_result": "self_review_passed",
+      "review_comment": "SOLO 自查：多平台应用改为 Mac 平台版本校验并 fail-closed；旧 App Store 缓存标记失效、Homebrew/Sparkle 保留；构建、离线测试、相关 UIReview 与真实 App/用户数据验收通过。",
+      "retry_count": 0,
+      "started_at": "2027-01-02T11:24:22+08:00",
+      "completed_at": "2027-01-02T12:03:58+08:00",
+      "self_check": {
+        "build": "passed: SDKROOT=/Applications/Xcode-26.3.0.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk ./build.sh",
+        "unit_tests": "passed: SDKROOT=... zsh test.sh（全部既有测试与新增 UpdateNetwork/UpdateStore 多平台 Mac 版本校验/失败隔离/旧缓存失效用例通过，plist 校验通过）",
+        "ui_review_update": "passed: UIReview --update-only",
+        "ui_review_regressions": "passed: UIReview --search-only / --appearance-only",
+        "ui_review_sidebar": "blocked: --sidebar-only 既有环境 screencapture -l 窗口捕获限制（could not create image from window / sidebar-zh-Hans-light.png），非本次引入",
+        "full_ui_review": "not-run: 干净 HEAD 既有 populated-en-dark-1080 sidebar click 基线失败，非本次引入，未扩大范围",
+        "installed_app": "passed: backup /tmp/AppNotes-backup-appstore-update-false-positive/AppNotes.app; /Applications/AppNotes.app sha256 cfef2c9e93787875fd9f827b53954a964d441b0fe6035c8a4da9908d41ef472b; PID 57754; 真实 update-checks.json 中 DraftCode installed 3.3/latest 3.3/updateAvailable=false/macPlatformVerified=true，109 条 App Store 记录全部有效标记且无更新，Homebrew/Sparkle 正常",
+        "user_data": "passed: 笔记(28 条)/分类/手动导入/关注价格/搜索描述/详情缓存内容完整保留；旧进程优雅退出正常 flush 重写部分 JSON 导致哈希差异非丢失；update-checks.json 按预期刷新，无删除/破坏用户数据",
+        "whitelist": "passed: Sources/UpdateNetwork.swift, Sources/UpdateStore.swift, Tests/UpdateNetworkTests.swift, Tests/UpdateStoreTests.swift, README.md（知识产物 artifacts/knowledge/appstore-update-false-positive.md 另列）"
+      }
+    },
+    "TASK-01": {
+      "status": "skipped",
+      "executor": "main",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-02": {
+      "status": "skipped",
+      "executor": "architect",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "execution_plan_path": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-03": {
+      "status": "skipped",
+      "executor": "developer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "parallel_tasks_summary": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "CODE-REVIEW": {
+      "status": "skipped",
+      "executor": "code-reviewer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-04": {
+      "status": "skipped",
+      "executor": "test-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-05": {
+      "status": "skipped",
+      "executor": "knowledge-engineer",
+      "description": "small 路径不执行",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    }
+  },
+  "decisions": [],
+  "summary": {
+    "status": "completed",
+    "report_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/appstore-update-false-positive/workflow-summary.md",
+    "completed_at": "2027-01-02T12:03:58+08:00"
+  },
+  "rules_loaded": {
+    "solo-developer": [
+      "global",
+      "developer",
+      "lang-golang",
+      "sql-standard"
+    ]
+  }
+}

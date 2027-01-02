@@ -8,6 +8,8 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
   -module-cache-path Build/ModuleCache \
   Sources/AppVersion.swift Sources/AppleRequestQueue.swift Sources/PriceModels.swift Sources/PriceClient.swift Sources/PriceMonitorStore.swift Sources/PriceViews.swift Sources/Preferences.swift Sources/Models.swift Sources/Fetcher.swift Sources/ManualImport.swift Sources/Components.swift Sources/SearchEngine.swift Sources/DescriptionIndex.swift Sources/SearchUI.swift Sources/Motion.swift \
   Sources/AppDetails.swift Sources/DetailView.swift Sources/CategoryViews.swift \
+  Sources/UpdateVersion.swift Sources/SparkleAppcast.swift Sources/UpdateSourceResolver.swift \
+  Sources/HomebrewClient.swift Sources/UpdateNetwork.swift Sources/UpdateStore.swift Sources/UpdateUI.swift \
   Sources/Views.swift Sources/SettingsView.swift Sources/OverlayViews.swift Tests/DetailsFixtures.swift Tests/PriceFixtures.swift Tests/UIReview.swift \
   -o "$REVIEW_APP/Contents/MacOS/UIReview"
 cp -R Resources/. "$REVIEW_APP/Contents/Resources/"

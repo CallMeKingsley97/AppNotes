@@ -244,6 +244,25 @@ final class CustomCategoryStore: ObservableObject {
     }
 }
 
+enum AppBundleMetadata {
+    /// 直接读取磁盘上的 Info.plist，避免 Foundation 在进程内缓存同一路径 Bundle 的旧版本信息；
+    /// Homebrew 等原地替换应用后，缓存值会停留在升级前的版本。
+    static func infoDictionary(atPath path: String) -> [String: Any]? {
+        let plistURL = URL(fileURLWithPath: path).appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return nil
+        }
+        return plist
+    }
+
+    static func installedVersion(atPath path: String) -> String? {
+        guard let raw = infoDictionary(atPath: path)?["CFBundleShortVersionString"] as? String else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
 enum AppScanner {
     static func scan() -> [AppEntry] {
         let fm = FileManager.default
@@ -285,7 +304,8 @@ enum AppScanner {
                         path: path,
                         name: name,
                         bundleID: bundle?.bundleIdentifier,
-                        version: bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                        version: AppBundleMetadata.installedVersion(atPath: path)
+                            ?? bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                         appStoreID: storeMetadata.id,
                         storefrontCountryCode: storeMetadata.storefrontCountryCode
                     ))

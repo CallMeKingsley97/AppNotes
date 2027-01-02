@@ -1,0 +1,282 @@
+{
+  "version": "1.3",
+  "task_id": "UPDATE-20270101-001",
+  "task_slug": "app-update-actions",
+  "run_mode": "auto",
+  "runtime_mode": "ide",
+  "size_class": "medium",
+  "current_stage": "summary",
+  "last_event": "workflow_completed",
+  "next_target": "main",
+  "last_error": null,
+  "workspace_root": "/Users/kingsley/Documents/code/swift/app-notes",
+  "artifacts_dir": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions",
+  "created_at": "2027-01-01T23:10:28+08:00",
+  "updated_at": "2027-01-02T01:43:52+08:00",
+  "project_config": {
+    "name": "AppNotes",
+    "default_branch": "main",
+    "coding_standards": "Swift 5 / SwiftUI + AppKit; 简体中文交互；变更须构建、测试、验证并更新本地 /Applications/AppNotes.app；保留用户数据"
+  },
+  "stages": {
+    "SOLO": {
+      "status": "pending",
+      "executor": "solo-developer",
+      "description": "单 agent 全流程（仅当 size_class==small 时启用，否则保持 skipped）",
+      "artifact_path": null,
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": null,
+      "completed_at": null,
+      "self_check": null
+    },
+    "TASK-01": {
+      "status": "completed",
+      "executor": "main",
+      "description": "需求分析 + superpowers:brainstorming 澄清",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/01-requirement/requirement-report.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-01T23:17:11+08:00",
+      "completed_at": "2027-01-01T23:46:24+08:00",
+      "self_check": "需求边界、Q&A、排除范围与成功标准已确认"
+    },
+    "TASK-02": {
+      "status": "completed",
+      "executor": "architect",
+      "description": "技术方案设计 + 执行计划文档",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/02-design/tech-design.md",
+      "artifact_http": null,
+      "execution_plan_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/02-design/execution-plan.md",
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-01T23:47:02+08:00",
+      "completed_at": "2027-01-02T00:02:01+08:00",
+      "self_check": "自检通过：PT=6 ≤ max_parallel_sub_developers(6)；13 条 files_whitelist 路径全局互斥且均为绝对路径；各 PT pseudocode 8-10 行（≥5）且 acceptance 可校验；无 HTTP API 变更，不含 api-docs PT；TASK-03 白名单不含测试文件、test.sh/ui-review.sh 及 04-e2e/05-knowledge 正式目录；tech-design.md 覆盖来源优先级、Homebrew 安全更新/反降级/单飞、检测缓存、版本比较、appcast/官网解析、UI、本地化键表与测试策略"
+    },
+    "TASK-03": {
+      "status": "completed",
+      "executor": "developer",
+      "description": "代码实现（并行 spawn sub-developer）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/03-code/change-report.md",
+      "artifact_http": null,
+      "parallel_tasks_summary": {
+        "total": 6,
+        "completed": 6,
+        "failed": 0,
+        "tasks": [
+          {
+            "id": "PT-01",
+            "status": "completed",
+            "files": [
+              "Sources/UpdateVersion.swift",
+              "Sources/SparkleAppcast.swift",
+              "Sources/UpdateSourceResolver.swift"
+            ]
+          },
+          {
+            "id": "PT-02",
+            "status": "completed",
+            "files": [
+              "Sources/HomebrewClient.swift"
+            ]
+          },
+          {
+            "id": "PT-03",
+            "status": "completed",
+            "files": [
+              "Sources/UpdateNetwork.swift"
+            ]
+          },
+          {
+            "id": "PT-04",
+            "status": "completed",
+            "files": [
+              "Sources/UpdateStore.swift"
+            ]
+          },
+          {
+            "id": "PT-05",
+            "status": "completed",
+            "files": [
+              "Sources/UpdateUI.swift",
+              "Sources/Views.swift",
+              "Sources/DetailView.swift"
+            ]
+          },
+          {
+            "id": "PT-06",
+            "status": "completed",
+            "files": [
+              "Sources/main.swift",
+              "Resources/zh-Hans.lproj/Localizable.strings",
+              "Resources/en.lproj/Localizable.strings",
+              "README.md"
+            ]
+          }
+        ]
+      },
+      "api_docs_generated": false,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-02T00:03:48+08:00",
+      "completed_at": "2027-01-02T00:28:31+08:00",
+      "self_check": "自检通过：./build.sh 构建成功无编译错误/警告；zsh test.sh 8 组测试全过（PreferencesTests 377 条双语字符串、plutil -lint OK）；6 个 PT 32 项 acceptance 全部 PASS；仅变更 13 条白名单文件；安全/范围/本地化/README 核对通过；无 HTTP API，api_docs_generated=false"
+    },
+    "CODE-REVIEW": {
+      "status": "completed",
+      "executor": "code-reviewer",
+      "description": "代码审查（规范、安全、性能、SQL 等）",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/03-code/review-report.md",
+      "artifact_http": null,
+      "review_result": "passed",
+      "review_comment": "PASSED：审查 13 个变更文件；越界检查、32/32 acceptance、API 文档校验均通过；无 P0/P1，仅 11 项 P2 建议（Sparkle enclosure 边界、尾点域名过滤、检测任务优先级/取消、单飞窗口、并发状态、Process 收尾与超时边界、主线程解析、响应大小前置校验、函数拆分）",
+      "retry_count": 0,
+      "started_at": "2027-01-02T00:30:02+08:00",
+      "completed_at": "2027-01-02T00:38:27+08:00",
+      "self_check": "前置硬校验通过：13 个变更文件均在白名单并集内；32 项 acceptance 全部 PASS；无 HTTP API 无需 api-docs；安全/并发/缓存/UI/本地化/README 核对通过；P0=0、P1=0、P2=11；review-report.md 已写入"
+    },
+    "TASK-04": {
+      "status": "completed",
+      "executor": "test-engineer",
+      "description": "根据项目现有体系补充并执行必要测试",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/04-e2e/test-report.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-02T00:43:00+08:00",
+      "completed_at": "2027-01-02T01:37:49+08:00",
+      "self_check": "新增5组离线测试+偏好本地化断言全部通过；test.sh 13组通过；--update-only UI 专项通过；真实 App 已替换启动且用户数据 SHA-256 不变；全量 UIReview 既有基线失败与 --sidebar-only 环境捕获阻塞已如实标注"
+    },
+    "TASK-05": {
+      "status": "completed",
+      "executor": "knowledge-engineer",
+      "description": "知识沉淀",
+      "artifact_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/knowledge/app-update-actions.md",
+      "artifact_http": null,
+      "review_result": null,
+      "review_comment": null,
+      "retry_count": 0,
+      "started_at": "2027-01-02T01:38:57+08:00",
+      "completed_at": "2027-01-02T01:40:25+08:00",
+      "self_check": "已调用 knowledge-distillation skill；读取 TASK-02~04 + CODE-REVIEW 全部产物并去重；新增全局知识文件（含 front matter）覆盖来源优先级与 Caskroom 映射、Homebrew 安全 Process/单飞/反降级、App Store 限流复用与 Sparkle appcast 解析、6h 缓存与失败静默、官网解析与搜索兜底、UI/本地化、测试与真实 App 验证及 11 项 P2；未修改代码、测试或其他阶段产物"
+    }
+  },
+  "decisions": [
+    {
+      "kind": "size_classification",
+      "stage": "PHASE-0",
+      "reason": "medium: app update action feature spans source detection (App Store/Homebrew/Sparkle/website), process execution, detail/list UI, localization, tests; system-modifying and security-sensitive but scoped to one macOS app"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-01",
+      "role": "code-research",
+      "agent_type": "Explore",
+      "agent_id": "a32542f659ee1c582"
+    },
+    {
+      "kind": "user_clarification",
+      "stage": "TASK-01",
+      "topic": "built_in_updater",
+      "decision": "安全回退官网：识别 Sparkle / 内置更新后打开官网/下载页，不自行下载替换应用"
+    },
+    {
+      "kind": "user_clarification",
+      "stage": "TASK-01",
+      "topic": "button_placement",
+      "decision": "列表行显示可更新提示；点击应用行后在详情页操作区显示下载/更新按钮"
+    },
+    {
+      "kind": "user_clarification",
+      "stage": "TASK-01",
+      "topic": "website_fallback",
+      "decision": "优先解析官网；无法确定时用系统默认浏览器搜索“应用名 + 官网”兜底"
+    },
+    {
+      "kind": "user_confirmation",
+      "stage": "TASK-01",
+      "reason": "用户确认按以上来源优先级、列表提示、详情按钮、后台检测与官网兜底进入 TASK-02 技术方案"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-02",
+      "role": "architect",
+      "agent_type": "devflow-architect",
+      "agent_id": "a00c9ccb5e19a0d07"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-03",
+      "role": "developer",
+      "agent_type": "devflow-developer",
+      "agent_id": "ad648f7cfa0d5ebdd"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "CODE-REVIEW",
+      "role": "code-reviewer",
+      "agent_type": "devflow-code-reviewer",
+      "agent_id": "ada16831827f1fe79"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-04",
+      "role": "test-engineer",
+      "agent_type": "devflow-test-engineer",
+      "agent_id": "ae91206496f9d2f0d"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "TASK-05",
+      "role": "knowledge-engineer",
+      "agent_type": "devflow-knowledge-engineer",
+      "agent_id": "a1440c5e938fdf423"
+    },
+    {
+      "kind": "codex_agent_spawned",
+      "stage": "summary",
+      "role": "leader",
+      "agent_type": "devflow-leader",
+      "agent_id": "a52af86d1c8c60a26"
+    }
+  ],
+  "summary": {
+    "status": "completed",
+    "report_path": "/Users/kingsley/Documents/code/swift/app-notes/artifacts/app-update-actions/workflow-summary.md",
+    "completed_at": "2027-01-01T17:42:55+0000"
+  },
+  "rules_loaded": {
+    "architect": [
+      "global",
+      "architect"
+    ],
+    "developer": [
+      "global",
+      "developer"
+    ],
+    "code-reviewer": [
+      "global",
+      "code-review"
+    ],
+    "test-engineer": [
+      "global",
+      "tester"
+    ],
+    "knowledge-engineer": [
+      "global",
+      "knowledge-engineer"
+    ],
+    "leader": [
+      "global",
+      "leader"
+    ]
+  }
+}

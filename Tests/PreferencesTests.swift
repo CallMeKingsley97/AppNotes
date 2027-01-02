@@ -106,6 +106,53 @@ struct PreferencesTests {
         precondition(english["search.scope.all"] == "All" && chinese["search.scope.all"] == "全部")
         precondition(english["search.scope.menu"] == "Search scope" && chinese["search.scope.menu"] == "搜索范围")
         precondition(english["settings.search"] == "Search" && chinese["settings.search"] == "搜索")
+        let updateKeys: Set<String> = [
+            "update.badge", "update.badge.help",
+            "update.source.system", "update.source.manual", "update.source.appStore",
+            "update.source.homebrew", "update.source.sparkle", "update.source.website",
+            "update.manual.action", "update.manual.help",
+            "update.appStore.action", "update.appStore.help",
+            "update.homebrew.action", "update.homebrew.runningAction", "update.homebrew.help",
+            "update.homebrew.busy", "update.homebrew.running", "update.homebrew.succeeded",
+            "update.homebrew.succeededVersion", "update.homebrew.upToDate", "update.homebrew.upToDateHelp",
+            "update.homebrew.needsPermission", "update.homebrew.failed", "update.homebrew.failed.timeout",
+            "update.homebrew.failed.invalidToken", "update.homebrew.versionUnknown",
+            "update.sparkle.action", "update.sparkle.searchAction", "update.sparkle.help",
+            "update.sparkle.searchHelp",
+            "update.website.action", "update.website.searchAction", "update.website.help",
+            "update.website.searchHelp"
+        ]
+        precondition(updateKeys.count == 34)
+        let actualUpdateKeys = Set(english.keys.filter { $0.hasPrefix("update.") })
+        precondition(actualUpdateKeys == updateKeys,
+                     "Unexpected update localization keys: \(actualUpdateKeys.symmetricDifference(updateKeys))")
+        for kind in ["system", "manual", "appStore", "homebrew", "sparkle", "website"] {
+            precondition(english["update.source.\(kind)"] != nil && chinese["update.source.\(kind)"] != nil,
+                         "Missing update source localization: \(kind)")
+        }
+        let singleArgumentUpdateKeys: Set<String> = [
+            "update.homebrew.help", "update.homebrew.succeededVersion", "update.homebrew.upToDateHelp"
+        ]
+        for key in updateKeys {
+            let en = english[key]!
+            let zh = chinese[key]!
+            let expectedPercent: Int
+            if key == "update.badge.help" {
+                expectedPercent = 3
+            } else if singleArgumentUpdateKeys.contains(key) {
+                expectedPercent = 1
+            } else {
+                expectedPercent = 0
+            }
+            precondition(en.components(separatedBy: "%@").count - 1 == expectedPercent,
+                         "Unexpected English %@ count: \(key)")
+            precondition(zh.components(separatedBy: "%@").count - 1 == expectedPercent,
+                         "Unexpected Chinese %@ count: \(key)")
+            precondition(en.filter { $0 == "%" }.count == expectedPercent,
+                         "Unexpected English percent placeholder: \(key)")
+            precondition(zh.filter { $0 == "%" }.count == expectedPercent,
+                         "Unexpected Chinese percent placeholder: \(key)")
+        }
         let placeholders = try NSRegularExpression(pattern: "%(?:[0-9]+\\$)?(?:l[du]|@|d|f)")
         for key in english.keys {
             let en = english[key]!

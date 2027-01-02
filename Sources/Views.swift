@@ -40,6 +40,7 @@ struct ManagerView: View {
     @ObservedObject var monitorNavigation = MonitorNavigation.shared
     @ObservedObject var descriptionIndex = DescriptionIndex.shared
     @ObservedObject var descriptionPrefetcher = DescriptionPrefetcher.shared
+    @ObservedObject var updateStore: UpdateStore = .shared
     @State private var monitorRouteID = UUID()
     @State private var eventSelection: UUID?
     @State private var watchSelection: String?
@@ -94,6 +95,7 @@ struct ManagerView: View {
                 } else if let app = selectedApp {
                     DetailView(app: app, store: store, suggestionStore: suggestionStore, detailsStore: detailsStore,
                                categoryStore: categoryStore, imports: imports, library: library, monitor: monitor,
+                               updateStore: updateStore,
                                onCreateCategory: { beginNewCategory(including: app) })
                         .id(app.id)
                         .transition(.opacity)
@@ -359,7 +361,8 @@ struct ManagerView: View {
                 ForEach(filtered) { result in
                     SidebarRow(app: result.app, note: store.note(for: result.app.path),
                                suggestion: suggestionStore.suggestion(for: result.app.path),
-                               result: result)
+                               result: result,
+                               update: updateStore.state(for: result.app))
                         .listRowSeparator(.hidden)
                         .tag(result.id)
                         .contextMenu {
@@ -621,6 +624,7 @@ struct SidebarRow: View {
     let note: String
     let suggestion: AppSuggestion?
     var result: SearchResult? = nil
+    var update: AppUpdateState? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -630,8 +634,11 @@ struct SidebarRow: View {
                 subtitle
             }
             Spacer(minLength: 0)
-            if !note.isEmpty {
-                Image(systemName: "note.text").font(.caption).foregroundStyle(.tertiary)
+            HStack(spacing: 6) {
+                UpdateBadgeView(update: update)
+                if !note.isEmpty {
+                    Image(systemName: "note.text").font(.caption).foregroundStyle(.tertiary)
+                }
             }
         }
         .padding(.vertical, 7)
